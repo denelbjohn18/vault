@@ -116,8 +116,6 @@ Use the [App Store version history](https://apps.apple.com/us/app/photo-vault-va
 - [ ] **V069** Test a 10,000-item library and a multi-gigabyte video during parallel backup, import and playback. Record unlock time, memory, disk use and scrolling. Verify file integrity after low storage, force quit, screen lock and network loss.
 - [ ] **V070** Before family distribution, rehearse clean install, upgrade, offline export, independent restore, revoked sharing and duress isolation. Record test builds and unresolved risks. Review key handling, permissions and privacy disclosures before recommending real data.
 
-**Optional commercial equivalents** — Family builds omit import quotas, subscriptions, lifetime and family purchases, trials, rating prompts and purchase tracking. A separate commercial edition could test purchase restoration, trial dates, optional two-day reminders, a 16-day sharing grace period and continued unlock, viewing and export after expiry. These are outside the family release criteria.
-
 ## M8 · Recommended improvements
 
 These are original proposals informed by the [recovery guide](https://vaultaire.app/features/secret-phrase/), [backup guide](https://vaultaire.app/features/encrypted-icloud-backup/) and [sharing limitations](https://vaultaire.app/features/secure-sharing/).

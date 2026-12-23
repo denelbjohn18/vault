@@ -1,29 +1,25 @@
 # Vault
 
-**A native, private photo and file library for iPhone and iPad.** This repository contains an implementation plan and original interface concepts. There is no runnable app or security certification yet.
+A proposed private photo and file library for iPhone and iPad. Each person gets an independent encrypted library and chooses what to back up, sync or share.
 
-Draw or tap a pattern to open one collection. Keep photos, videos, documents and notes encrypted on the device. Choose which vaults to back up, which of your own devices to sync and what a family member can see. Everyone starts with a private library.
+**Project status** · Design and planning. There is no Xcode project or installable app yet. The encryption design has not been independently reviewed.
 
-![Original Vault phone concepts for access, library and invitation review](docs/design/phone.png)
+![Early iPhone concepts for access, browsing and sharing](docs/design/phone.png)
 
-[Read the illustrated build guide (PDF)](docs/Vault-Build-Plan.pdf)
+## Start here
 
-[Full Mermaid system map](docs/system.md) · [Next sprint and ranked improvements](docs/next.md) · [74 acceptance checks](docs/backlog.md)
+Read the [build plan](docs/build-plan.md), explore the [system diagram](docs/system.md), or pick a task from the [feature checklist](docs/backlog.md). GitHub renders the diagrams directly. No tools are required to read the plan.
 
-## Where to start
+| Area | Guides |
+| --- | --- |
+| Interface | [Phone and tablet mockups](docs/design.md) |
+| Engineering | [Modules and stack](docs/architecture.md) · [Data flows](docs/flows.md) |
+| Local data | [Keys and recovery](docs/storage.md) · [Media pipeline](docs/media.md) |
+| Connected devices | [Backup, sync and sharing](docs/cloud.md) |
+| Testing | [Release and distribution](docs/release.md) |
 
-1. Read the [build sequence](docs/build-plan.md) and [editable backlog](docs/backlog.md). Work through the first ten days using generated test media.
-2. Review [decision diagrams](docs/flows.md), [application architecture](docs/architecture.md), [keys and storage](docs/storage.md) and [media handling](docs/media.md) before persisting real content.
-3. Use the [iPhone and iPad designs](docs/design.md) for layout and accessibility. The full [cloud plan](docs/cloud.md) separates backup, synchronization, transfer and sharing.
-4. Review the [family and commercial configurations](docs/editions.md) and [release checks](docs/release.md) before a pilot. Verify a clean restore first.
-5. Consult the [evidence ledger](docs/evidence.md) for sources, what REA observed, and questions a public description cannot resolve.
+## First contribution
 
-## First milestone
+Start with the offline photo round trip. Import a synthetic image, lock the vault, restart, recover access and export a byte-identical copy. Verify that canceling a write preserves the last complete version.
 
-On an offline physical device, import one generated photo, lock, terminate, relaunch, recover with the saved phrase and export a byte-identical original. A canceled write must leave the last complete version readable. Then extend the same path to a Live Photo, a document and a large video.
-
-## Scope
-
-This independent plan uses publicly described Vaultaire 2.7.15 behavior as a feature reference. It proposes original software, data formats and visuals. It neither reads third-party backups nor depends on another developer's private services. The family build omits payment and telemetry dependencies. No application credentials, signing materials or actual media belong in this repository.
-
-The estimated effort is 6-9 engineering weeks to a personal alpha and 16-25 weeks for the full family scope before optional improvements, independent review queues and localization labor. Device testing and design review may change the estimate.
+Include the checklist ID and verification steps in each pull request. Use synthetic fixtures only. Keep personal media, recovery words, device identifiers and signing materials out of commits and issues.

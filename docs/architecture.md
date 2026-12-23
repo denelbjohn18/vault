@@ -13,9 +13,8 @@ Use native Swift with SwiftUI scenes and narrowly scoped UIKit adapters. Build w
 | Backup and sync | Encrypted CloudKit records, Argon2id | Private custom zones, CKAsset, CKSyncEngine, a reviewed pinned Argon2id implementation. Keep a restorable snapshot independent of synchronization. |
 | Handoff | QR, direct Wi-Fi, hybrid protection claim | Network.framework, Bonjour, authenticated channels and CryptoKit HPKE to verified keys. Exact reference suite unknown. |
 | Family sharing | Signed link to encrypted public CloudKit records | Retain that explicit option. Recommend participant-only CKShare with independent copy keys and an inbox per contributor. |
-| Commercial | StoreKit, AdServices, PostHog, D1 feedback | Separate optional targets and adapters. The family executable contains no billing or analytics SDK. |
 
-See the [evidence ledger](evidence.md) for the confidence of each reference claim. See [Apple's CryptoKit suite](https://developer.apple.com/documentation/cryptokit/hpke/ciphersuite/xwingmlkem768x25519_sha256_aes_gcm_256) for the proposed verified-recipient route.
+The reference is [Vaultaire’s public security description](https://vaultaire.app/features/security-features/). Its native source and binary were not verified. Storage formats and framework choices here are proposals. See [Apple's CryptoKit suite](https://developer.apple.com/documentation/cryptokit/hpke/ciphersuite/xwingmlkem768x25519_sha256_aes_gcm_256) for the proposed verified-recipient route.
 
 ## Boundaries between modules
 
@@ -30,7 +29,7 @@ Create one Xcode project with app, Share Extension, unit tests and UI tests. Use
 | InboxExtension | Share sheet and protected pending input | Can deposit ciphertext. Cannot enumerate private vaults or open a catalog. |
 | Backup / Sync | Versions, pending uploads, merge and provisioning | Sync applies operations. Backup commits recoverable snapshots. Each can be paused independently subject to the backup prerequisite. |
 | Transfer / Sharing | Nearby migration, invited copies and contributions | Issue independent capabilities. Never reuse owner credentials for recipients. |
-| Diagnostics / Commerce | Health events and optional paid edition | Only aggregate job state crosses the boundary. Default builds have no vendor accounts or remote diagnostics. |
+| Diagnostics | Local health events | Only aggregate job state crosses the boundary. Default builds have no vendor accounts or remote diagnostics. |
 
 ## Catalog and jobs
 

@@ -4,7 +4,7 @@ Build one native iPhone and iPad app called Vault, a working name. The first use
 
 ## Product decisions
 
-- The family edition is free and unlimited within device and iCloud capacity. Keep billing, advertising and telemetry out of that target. An optional commercial configuration preserves those product requirements separately.
+- The family edition is free and unlimited within device and iCloud capacity. Keep billing, advertising and telemetry out of that target.
 - Keep local access independent of an Apple Account. Opt in per vault to encrypted iCloud backup. Explain explicitly that loss of a local-only device may mean permanent loss. Preserve originals by default and offer storage optimization with an expected trade-off before import.
 - Use a new interface, original artwork and a new encrypted format. No compatibility with another product's private containers. Include a migration assistant for ordinary exported files and a portable archive for leaving Vault.
 - Never show a list of all private vaults. Show invitations, sync peers, usage and recovery status only in the relevant unlocked context. Sharing an album, sharing an installation and adding one's own device are separate actions.
@@ -46,3 +46,16 @@ Pause expansion whenever restore changes a file unexpectedly, an unlocked image 
 ## Planning notes
 
 Each pull request should name its backlog IDs, state the privacy boundary it changes, list tested OS and device combinations and attach only synthetic fixtures. The [feature backlog](backlog.md) is the source of acceptance checks. The [release plan](release.md) governs distribution.
+
+## Recommended improvements
+
+| Priority | Proposed improvement | Proof it works |
+| --- | --- | --- |
+| 1 | Recovery rehearsal and portable encrypted archive | Restore on another device without modifying the live library. Compare every resource. |
+| 2 | Share only a selected set with a named person | Add a new personal photo later. Confirm the relative never sees it. |
+| 3 | Preserve originals and review metadata before export | Round-trip Live Photo motion and sound. Verify GPS removal on both parts or block the claim. |
+| 4 | Privacy by default | Start offline with no analytics or cloud transfer. Explain device-loss risk and offer backup after setup. |
+| 5 | Accessibility and personalization | Complete recovery using VoiceOver. Choose larger type, preferred language and gallery density without revealing preferences before unlock. |
+| 6 | Independent assurance | Publish the format and synthetic test vectors. Obtain an independent review and resolve findings before recommending sensitive use. |
+
+These are proposed advantages. Compare with the [reference release notes](https://vaultaire.app/whats-new/) and validate them with actual family users before claiming superiority.

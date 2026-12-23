@@ -70,6 +70,6 @@ flowchart TB
 - **Recovery.** Backup is optional. The replacement device needs matching encrypted records and the recovery credential. A portable archive provides a separate offline path.
 - **Sharing.** Default to a fixed selection for an approved person. Forwardable links and whole-vault updates require separate consent. Revocation cannot withdraw saved copies.
 - **Advanced handoff.** Target iOS 26 for pairing and transfer with CryptoKit hybrid HPKE to verified keys. A bearer link does not identify a recipient.
-- **Family edition.** Omit billing, advertising and third-party telemetry. See [optional commercial services](editions.md) for StoreKit, AdServices, PostHog and feedback storage.
+- **Family edition.** Omit billing, advertising and third-party telemetry.
 
 See [module contracts](architecture.md), [key lifecycle](storage.md), [cloud protocols](cloud.md) and [smaller flow diagrams](flows.md).
