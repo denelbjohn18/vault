@@ -4,6 +4,7 @@ struct WelcomeView: View {
     let begin: () -> Void
     let unlock: () -> Void
     let restore: () -> Void
+    @State private var showNotice = false
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
@@ -23,7 +24,11 @@ struct WelcomeView: View {
             Button("I have a vault", action: unlock).font(.dm(14, .medium)).frame(minHeight: 44)
             Button("Restore a backup", action: restore).font(.dm(14, .medium)).frame(minHeight: 44)
                 .accessibilityIdentifier("welcome.restore")
+            Button("Privacy and deletion") { showNotice = true }
+                .font(.dm(14, .medium)).frame(minHeight: 44)
+                .accessibilityIdentifier("welcome.privacy")
         }
+        .sheet(isPresented: $showNotice) { PrivacyNotice() }
     }
 }
 

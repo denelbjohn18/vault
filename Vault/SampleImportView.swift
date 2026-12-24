@@ -398,9 +398,10 @@ struct SampleImportView: View {
                     HStack {
                         VStack(alignment: .leading) {
                             if let tree { Text(tree.parents[index]).font(.dm(13)).foregroundStyle(Color.secondaryInk) }
-                            Text(item.name).multilineTextAlignment(.leading)
-                            if let motion = item.motion {
-                                Label("Live Photo · " + motion.name, systemImage: "livephoto").font(.dm(13))
+                            let labels = item.reviewLabels(index: index, hideFilenames: library.hideFilenames)
+                            Text(labels.title).multilineTextAlignment(.leading)
+                            if let motion = labels.motion {
+                                Label(motion, systemImage: "livephoto").font(.dm(13))
                             }
                         }
                         Spacer()

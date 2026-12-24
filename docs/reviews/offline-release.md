@@ -13,10 +13,27 @@ The check uses the [same archive reader](../../Vault/BackupFile.swift) as restor
 
 ## Privacy and access
 
-- **Settings → Privacy & locking** offers 1, 2 or 5 minutes of idle time. The default is 2. The preference applies across this installation, like the pattern trail. Filename and folder cover choices belong to each encrypted vault. Earlier catalogs without a cover preference still show their covers.
+- **Settings → Privacy & locking** offers 1, 2 or 5 minutes of idle time. The default is 2. The preference applies across this installation, like the pattern trail. Filename and folder cover choices belong to each encrypted vault. Earlier catalogs without a cover preference still show their covers. **Hide filenames** also hides both Live Photo filenames during import review. Folder names, system pickers and exported metadata can still reveal information.
+- An unfinished unlock attempt clears when the app becomes inactive or the idle limit elapses after the last pattern edit. Late submissions are discarded.
 - Touches, key presses and text entry renew the idle timer. Vault does not save input events. Active video recording pauses this timer. Leaving the app or losing access to protected device data still locks it. Keep Vault active during long transfers. An interrupted recording can be lost.
 - When iOS reports [scene capture](https://developer.apple.com/documentation/swiftui/environmentvalues/isscenecaptured), Vault hides the main interface and ends the session. Verify actual capture and mirroring behavior on hardware. This feature cannot block screenshots or recall previously captured content.
-- **Settings → Offline guide** explains patterns, recovery, moving devices, using a backup, camera drafts and export. An exported original is unencrypted. It can retain metadata. The current legal drafts describe an earlier, sample-only build. See the disclosure changes below.
+- **Settings → Offline guide** explains patterns, recovery, moving devices, using a backup, camera drafts and export. An exported original is unencrypted. It can retain metadata. The [draft privacy notice](../legal/privacy.md) is bundled for offline reading before setup and in Settings.
+
+## Internal review of `75d9f53`
+
+These locations refer to the reviewed commit. The follow-up changes are covered by the checks below. Independent review remains open.
+
+| Severity | Location (file:line) | Finding |
+| --- | --- | --- |
+| Medium | `Vault/VaultSession.swift:98`, `Vault/PatternView.swift:166–170` | A complete pattern could remain ready to submit on the locked screen. The view now expires its own input, including a check on submission. |
+| Medium | `docs/legal/privacy.md:7–15`, `docs/legal/terms.md:5` | The drafts described samples only. The revised notice covers user media, recording, backup, export, retention and deletion. The drafts still need publisher and legal review. |
+| Low | `Vault/SampleImportView.swift:397–403` | Import review showed filenames despite the vault preference. The labels now respect that setting without changing the stored originals. |
+
+### What the offline check covers
+
+The follow-up Release archive contains no embedded frameworks or app extensions. The app requests camera and microphone access. It uses the system Photos picker and disables network access when reading Live Photo resources. The project contains no Swift package dependencies. A check of the app’s source and imported symbols found no direct use of URLSession, Network connections, web views, CloudKit or tracking APIs.
+
+This static check cannot show what a provider or the OS does. Before release, observe a disposable signed build during launch, import, backup, restore, export, lock and a failed operation. Use downloaded fixtures and a local Files location. Record whether any traffic originates from the app, distinguish system and provider traffic, and stop distribution if there is an unexplained destination. Retain only a redacted result.
 
 ## Observed results
 
@@ -24,7 +41,10 @@ Xcode 27.3, Swift 6, practice data only. The app declares iOS 17 as its minimum.
 
 | Check | Result |
 | --- | --- |
-| iPhone 16e simulator, iOS 26.5 | The previous app from `c1a1928` created a practice vault and changed its pattern. The new build unlocked it after installation over the old app. Both pictures, the favorite, original export review and lock were checked. |
+| iPhone 17, iOS 27.2.1, `75d9f53` | All 42 hosted tests in five selected suites passed with practice data. The development-signed Release build was installed in place and launched. This did not exercise the live camera, microphone, speaker or a stored-data migration. |
+| iPhone 17e simulator, iOS 27.2, follow-up | All 85 hosted tests in 12 suites passed, including hidden names for paired and single items. With the actual one-minute setting, an abandoned valid pattern cleared and disabled Unlock. Re-entry succeeded. The privacy notice opened before setup at extra-large text size. It also opened in Settings, where the test reached the confirmed contact and dismissed the notice. |
+| Local development archive, follow-up | The signed archive passed signature, profile, entitlement, privacy manifest and bundled notice checks. The unsigned archive passed the default checks, and the signed mode correctly rejected it. A disposable copy failed as expected for each of a missing notice, changed notice and a changed tracking flag. |
+| iPhone 16e simulator, iOS 26.5 | The previous app from `c1a1928` created a practice vault and changed its pattern. The `75d9f53` build unlocked it after installation over the old app. Both pictures, the favorite, original export review and lock were checked. |
 | Files on the same simulator | Saved to **On My iPhone**, reopened the saved file through Files, ran the backup test, returned to the active library, then restored the file with a new pattern into a different test store. Both original entries were present. |
 | iPad Pro 11-inch simulator, iPadOS 27.2 | All 84 hosted tests and seven UI tests passed. These included both archive formats, old catalog compatibility, idle deadlines, recording state and clearing private data after lock. |
 | iPhone restore and session checks | All 28 tests in those two suites passed. In the out-of-space test, the file writer reported a simulated disk-full error just before publication. Reopening preserved the existing vault byte for byte and a retry succeeded. The simulator still had free space. |
@@ -39,7 +59,8 @@ Use Xcode’s Vault scheme and **⌘U** on a disposable simulator. For the opt-i
 | --- | --- |
 | Files | On an empty English-language iPhone simulator, set `VAULT_FILES_REHEARSAL` and run `VaultUITests/testSaveAndRestoreThroughLocalFiles`. Save to On My iPhone, rehearse, return to the open vault and restore the same archive into a fresh test store. |
 | Upgrade | On a fresh simulator run the previous build’s `testImportLockUnlockAndRelaunch` with the test-only `VAULT_UI_TEST_ID` used by `testOpenUpgradedVault`. Change only the old UI test harness. Install over it, without deleting app data. Enable `VAULT_UPGRADE_REHEARSAL` in the candidate and run `testOpenUpgradedVault`. Check both entries, the favorite, export review and lock. This uses an isolated test directory and Keychain service. |
-| Idle lock | Set `VAULT_IDLE_REHEARSAL` and run `testIdleLockFromGuide`. Choose 1 minute. Interact after 35 seconds and confirm the guide stays open past the original deadline. Wait for the renewed deadline, verify lock and reopen. |
+| Idle lock | Set `VAULT_IDLE_REHEARSAL` and run `testIdleLockFromGuide`. Choose 1 minute. Interact after 35 seconds and confirm the guide stays open past the original deadline. Wait for the renewed deadline, verify lock and reopen. Also run `testIdleUnlockDraftExpires` for the locked screen. |
+| Privacy notice | Run `testOfflinePrivacyNoticeBeforeAndAfterSetup`. Check that the notice loads in the welcome sheet at extra-large text size. Read the final contact paragraph from Settings, dismiss it and lock. |
 | Storage failures | Run `OfflineStoreTests` and `BackupRestoreTests`. An injected out-of-space error before publication must leave the prior library readable. Relaunch, retry and compare originals. Also test real low storage on a dedicated device before release. |
 
 For an unsigned package check, choose a new working directory outside the repository. Run from the repository root.
@@ -53,7 +74,7 @@ xcodebuild -project Vault.xcodeproj -scheme Vault -configuration Release \
 python3 scripts/check-release.py "$work/Vault.xcarchive"
 ```
 
-[The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, fixture bytes, direct framework links and test artifacts. It cannot certify an app’s network behavior, signing, protection of user data or compliance. Remove the temporary build products when finished.
+[The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, required API reasons, bundled notice, fixture bytes, direct framework links and test artifacts. For an existing Apple Development archive, run `python3 scripts/check-release.py --development-signed /path/to/Vault.xcarchive` to check the local signature, embedded profile, expiry, identity and signed entitlements. This mode expects development debugging access. It cannot validate a distribution build, runtime traffic or compliance. Remove the temporary build products when finished.
 
 ## Before family distribution
 
@@ -62,5 +83,5 @@ python3 scripts/check-release.py "$work/Vault.xcarchive"
 | iPhone | Test actual recording with and without sound, denial of microphone access, focus, orientation, retake, interruption and cleanup. Listen to a restored Live Photo. Verify blocking during screen recording and mirroring, app-switcher cover, VoiceOver, large text and supported OS versions. |
 | Recovery | On two physical devices restore via Files in both directions, including a large video. Check every original, folder, pairing and favorite. Exercise low storage, a signed in-place upgrade and interrupted transfers. Test a physical iPad before offering iPad support. |
 | Independent review | Give an independent reviewer the candidate commit and the [storage](streaming-storage.md), [media](media-imports.md) and [backup](portable-backups.md) documentation. Review credential handling, session invalidation, temporary files, authenticated restore, rollback behavior and signed entitlements. Record the reviewer, build, findings, resolutions and retests. No independent sign-off is claimed. |
-| Disclosures | Reconcile the sample-only drafts with Photos and Files providers, camera and optional microphone, temporary movie plaintext, local idle preferences, unencrypted exports including Live Photo audio, backup metadata, deletion and retention. Supply publisher and private contact details. Confirm the signed build’s data flows and complete the publisher review. |
+| Disclosures | The offline privacy and terms drafts cover media, permissions, service providers and temporary files. The privacy mailbox received a test message. Confirm the publisher’s legal name, effective date, support retention and reply process. Confirm signed runtime behavior and complete the publisher review before distribution. |
 | Distribution | Free Xcode testing stays local. Choose a signing and distribution route separately. [Apple’s account overview](https://developer.apple.com/help/account/basics/about-your-developer-account) describes personal testing, provisioning and distribution. Never uninstall an existing vault as an upgrade step. |

@@ -80,6 +80,11 @@ final class MediaSource: Sendable {
         self.motion = motion
     }
 
+    func reviewLabels(index: Int, hideFilenames: Bool) -> (title: String, motion: String?) {
+        let title = hideFilenames ? "Private item \(index + 1)" : name
+        return (title, motion.map { hideFilenames ? "Live Photo" : "Live Photo · " + $0.name })
+    }
+
     func paired(with video: MediaSource) throws -> MediaSource {
         guard motion == nil, video.motion == nil, metadata.isImage, video.metadata.isVideo,
               length > 0, video.length > 0 else { throw StoreError.corrupt }

@@ -44,6 +44,8 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 
 Choose **On My iPhone** or **On My iPad** to keep a copy local. A folder in Files may sync through its provider. If your only backup is on your phone, losing the phone can mean losing both copies.
 
+**Privacy and deletion** is available offline before setup and in **Settings**. It explains camera and microphone access, temporary files, exports and removing your data.
+
 **Need help offline?** Open **Settings → Offline guide**. In **Privacy & locking**, choose 1, 2 or 5 minutes of inactivity before Vault locks. The default is 2 minutes. Switching apps locks Vault immediately.
 
 **Forgot your pattern?** Tap **Recover** and use the nine words to set a new pattern for a vault still on the device.

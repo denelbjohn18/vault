@@ -29,6 +29,7 @@ final class VaultSession {
     }
     enum IdleLimit: Int, CaseIterable {
         case one = 1, two = 2, five = 5
+        var duration: Duration { .seconds(60 * rawValue) }
     }
     var idleLimit: IdleLimit {
         didSet {
@@ -99,7 +100,7 @@ final class VaultSession {
         case .library where recording: return
         default: break
         }
-        let deadline = time.advanced(by: .seconds(60 * idleLimit.rawValue))
+        let deadline = time.advanced(by: idleLimit.duration)
         idleDeadline = deadline
         idleTask = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }

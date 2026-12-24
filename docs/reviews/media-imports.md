@@ -1,6 +1,6 @@
 # Phase 5 · Offline media imports and streaming backups
 
-**Development preview. Use disposable files.** Keep the source originals. Device coverage is partial. Independent human review and privacy disclosures for this build are still outstanding. The published sample-preview terms and privacy drafts describe an earlier build.
+**Development preview. Use disposable files.** Keep the source originals. Device coverage is partial. Independent human review is still outstanding. The [privacy notice](../legal/privacy.md) and [terms](../legal/terms.md) are development drafts pending publisher details and review.
 
 ## Try the import
 
@@ -106,4 +106,4 @@ The [offline round trip](device-restore.md) moved a backup from an iPad simulato
 - Check the lenses, microphone prompts, sound, focus, torch, retake, rotation and interruption on physical devices. Interrupted recordings are discarded. Recovery of a complete, interrupted clip into an encrypted pending import is still open.
 - Verify real edited Live Photos, speaker output, third-party providers and additional formats. Paired export directly into Photos and still-only conversion are pending.
 - Extend large-library tests to a second physical device, including an iPad. Exercise disk exhaustion, locked-device access, process termination, external-drive removal and both directions of a Files restore between two physical devices.
-- Test older OS versions, upgrades, real Files providers, accessibility and privacy under interruption. Review the existing sample-only privacy and legal drafts before any broader distribution.
+- Test older OS versions, upgrades, real Files providers, accessibility and privacy under interruption. Review the offline privacy and terms drafts before any broader distribution.

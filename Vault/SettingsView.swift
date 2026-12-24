@@ -5,7 +5,7 @@ struct SettingsView: View {
     @Bindable var session: VaultSession
     let back: () -> Void
     private enum Page: String, Identifiable {
-        case privacy, guide
+        case privacy, guide, notice
         var id: String { rawValue }
     }
     @State private var page: Page?
@@ -33,6 +33,7 @@ struct SettingsView: View {
                 }
                 row("dots-nine", "Change pattern") { session.showRecovery() }
                 row("info", "Offline guide") { page = .guide }
+                row("shield-check", "Privacy and deletion") { page = .notice }
             }
             Spacer(minLength: 22)
             Button("Lock vault", action: session.lock).buttonStyle(VaultActionStyle())
@@ -41,18 +42,19 @@ struct SettingsView: View {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
         .fullScreenCover(item: $page) { selection in
-            VaultPage {
-                RoundButton(name: "Back", icon: "caret-left") { page = nil }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                switch selection {
-                case .privacy: privacy
-                case .guide: guide
+            if selection == .notice {
+                PrivacyNotice()
+            } else {
+                VaultPage {
+                    RoundButton(name: "Back", icon: "caret-left") { page = nil }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if selection == .privacy { privacy } else { guide }
+                    Spacer(minLength: 20)
+                    Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
                 }
-                Spacer(minLength: 20)
-                Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
+                .disabled(library.saving)
+                .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
             }
-            .disabled(library.saving)
-            .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
         }
     }
 

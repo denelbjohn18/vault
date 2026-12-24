@@ -32,6 +32,7 @@ enum PatternRule {
 
 struct PatternDraft {
     private(set) var dots: [Int] = []
+    private(set) var lastChange: ContinuousClock.Instant?
     var ready: Bool { dots.count >= 6 }
 
     mutating func select(_ dot: Int) {
@@ -40,7 +41,8 @@ struct PatternDraft {
             dots.removeLast()
         } else if !dots.contains(dot) {
             dots.append(dot)
-        }
+        } else { return }
+        lastChange = .now
     }
 
     mutating func select(at point: CGPoint, side: CGFloat) {
@@ -85,6 +87,12 @@ struct PatternView: View {
     let submit: ([Int]) -> Void
     let recover: () -> Void
     var create: (() -> Void)?
+    var idleLimit: VaultSession.IdleLimit = .two
+
+    private var unlockDeadline: ContinuousClock.Instant? {
+        guard case .unlock = mode else { return nil }
+        return draft.lastChange?.advanced(by: idleLimit.duration)
+    }
 
     @Environment(\.scenePhase) private var phase
     @State private var draft = PatternDraft()
@@ -163,8 +171,14 @@ struct PatternView: View {
         .multilineTextAlignment(.center)
         .foregroundStyle(Color.ink)
         .background(Color.setupCanvas.ignoresSafeArea())
+        // The session is already locked here, so expire the view's outstanding input separately.
+        .task(id: unlockDeadline) {
+            guard let deadline = unlockDeadline else { return }
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            if !Task.isCancelled, unlockDeadline == deadline { draft = PatternDraft() }
+        }
         .onChange(of: phase) { _, next in
-            if next == .background {
+            if next != .active {
                 draft = PatternDraft()
                 mismatch = false
             }
@@ -251,6 +265,10 @@ struct PatternView: View {
     @ViewBuilder private var actions: some View {
         Button(mode.action) {
             guard eligible else { return }
+            if let deadline = unlockDeadline, ContinuousClock.now >= deadline {
+                draft = PatternDraft()
+                return
+            }
             if case let .confirm(expected) = mode, !draft.confirm(expected) {
                 mismatch = true
                 return

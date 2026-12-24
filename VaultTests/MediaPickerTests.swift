@@ -36,6 +36,21 @@ struct MediaPickerTests {
         }
     }
 
+    @Test func importReviewHidesBothNamesButKeepsOriginalMetadata() throws {
+        let staging = try MediaStaging()
+        let photo = try staging.copy(.legacy(Data([1])), metadata: .init(name: "Coast.jpg", typeIdentifier: "public.jpeg"))
+        let movie = try staging.copy(.legacy(Data([2])), metadata: .init(name: "Waves.mov", typeIdentifier: "com.apple.quicktime-movie"))
+        let pair = try photo.paired(with: movie)
+        let hidden = pair.reviewLabels(index: 2, hideFilenames: true)
+        #expect(hidden.title == "Private item 3")
+        #expect(hidden.motion == "Live Photo")
+        let visible = pair.reviewLabels(index: 2, hideFilenames: false)
+        #expect(visible.title == "Coast.jpg")
+        #expect(visible.motion == "Live Photo · Waves.mov")
+        #expect(movie.reviewLabels(index: 0, hideFilenames: true).title == "Private item 1")
+        #expect(movie.reviewLabels(index: 0, hideFilenames: true).motion == nil)
+    }
+
     @Test func livePhotoRequiresTwoFreeSlotsBeforeLoading() async {
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.livePhoto.identifier, visibility: .all) { done in

@@ -151,7 +151,8 @@ private struct VaultRoot: View {
             LibraryRoot(library: library, session: session, firstVisit: isNew)
         case .unlock:
             PatternView(mode: .unlock, hideTrail: session.hideTrail, back: session.welcome,
-                        submit: session.unlock, recover: session.showRecovery, create: session.begin)
+                        submit: session.unlock, recover: session.showRecovery, create: session.begin,
+                        idleLimit: session.idleLimit)
         case .unknown:
             UnknownPatternView(retry: session.lock, create: session.createFromAttempt)
         case .backup:

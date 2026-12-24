@@ -376,6 +376,29 @@ final class VaultUITests: XCTestCase {
     #endif
 
     #if VAULT_IDLE_REHEARSAL && targetEnvironment(simulator)
+    func testIdleUnlockDraftExpires() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tap("Settings")
+        tap("Privacy & locking")
+        tap("privacy.idle")
+        tap("1 minute")
+        tap("Done")
+        tap("Lock vault")
+        expectText("unlock.")
+        let button = app.buttons["Unlock"]
+        for dot in pattern { tap("pattern.dot.\(dot)") }
+        XCTAssertTrue(button.isEnabled)
+        let last = app.buttons["pattern.dot.\(pattern.last!)"]
+        XCTAssertTrue(last.isSelected)
+        let expired = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == false"), object: button)
+        XCTAssertEqual(XCTWaiter.wait(for: [expired], timeout: 75), .completed)
+        XCTAssertFalse(last.isSelected)
+        enter(pattern, submit: "Unlock")
+        expectText("your files.")
+    }
+
     // Use the real one-minute setting and an open sheet. No shortened timeout in the app.
     func testIdleLockFromGuide() {
         beginSetup()
@@ -398,6 +421,37 @@ final class VaultUITests: XCTestCase {
         expectText("your files.")
     }
     #endif
+
+    func testOfflinePrivacyNoticeBeforeAndAfterSetup() {
+        continueAfterFailure = false
+        app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        tap("welcome.privacy")
+        expectText("Vault privacy and deletion")
+        expectText("What stays on your device")
+        tap("Close privacy notice")
+        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 12))
+        app.terminate()
+        app.launchArguments = []
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tap("Settings")
+        tap("Privacy and deletion")
+        expectText("Vault privacy and deletion")
+        let done = app.buttons["Done"]
+        for _ in 0..<12 {
+            if done.exists && done.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(done.isHittable)
+        let contact = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "vault@denelbjohn.in"))
+        XCTAssertTrue(contact.firstMatch.exists)
+        done.tap()
+        tap("Lock vault")
+        expectText("unlock.")
+    }
 
     func testLockingAndOfflineGuide() {
         beginSetup()
