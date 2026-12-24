@@ -115,11 +115,8 @@ struct VaultSessionTests {
         session.backUp(words: words)
         await session.operation?.value
         let backup = try #require(session.preparedFile)
-        if #available(iOS 18.2, *) {
-            let exported = try await backup.exported(as: .vaultBackup)
-            #expect(exported == backup.bytes)
-        }
-        try backup.bytes.write(to: file)
+        #expect(!backup.isLegacy)
+        try FileManager.default.copyItem(at: backup.url, to: file)
         session.finishFileExport(backup.id, result: .success(file))
         #expect(session.preparedFile == nil)
         session.lock()

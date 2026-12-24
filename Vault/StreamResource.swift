@@ -148,11 +148,13 @@ private extension FileHandle {
 enum ResourceInput {
     case file(FileHandle)
     case legacy(Data)
+    case chunks(UInt64, (UInt64, Int) throws -> Data)
 
     var length: UInt64 {
         get throws {
             switch self {
             case .legacy(let bytes): return UInt64(bytes.count)
+            case .chunks(let length, _): return length
             case .file(let file):
                 let size = try file.seekToEnd()
                 try file.seek(toOffset: 0)
@@ -163,6 +165,10 @@ enum ResourceInput {
 
     func read(offset: UInt64, count: Int) throws -> Data {
         switch self {
+        case .chunks(_, let read):
+            let bytes = try read(offset, count)
+            guard bytes.count == count else { throw StoreError.corrupt }
+            return bytes
         case .legacy(let bytes): return bytes.subdata(in: Int(offset)..<(Int(offset) + count))
         case .file(let file): return try file.exactBytes(count)
         }

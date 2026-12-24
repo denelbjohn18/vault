@@ -52,9 +52,9 @@ struct BackupView: View {
     }
 
     @ViewBuilder private var saveControls: some View {
-        hint("Enter this vault’s nine words to encrypt a copy of its sample files, folders and favorites. Keep your words separate from the backup.")
+        hint("Enter this vault’s nine words to encrypt a copy of its originals, folders and favorites. Keep your words separate from the backup.")
         entry
-        hint("Choose On My iPhone, On My iPad or an external drive to stay offline. Other Files locations may sync. Each backup is about 10 MB.")
+        hint("Choose On My iPhone, On My iPad or an external drive to stay offline. Other Files locations may sync. Allow space for another copy of all originals.")
         Spacer(minLength: 24)
         Button("Save encrypted file") {
             editing = false

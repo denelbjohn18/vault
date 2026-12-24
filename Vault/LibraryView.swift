@@ -31,6 +31,9 @@ struct LibraryView: View {
                 files()
             }
         }
+        .onChange(of: samples.count) { previous, current in
+            if current > previous { filter = "All" }
+        }
         .onChange(of: tab) { _, _ in
             filter = "All"
             creatingFolder = false
@@ -76,7 +79,7 @@ struct LibraryView: View {
             case .export(let ids):
                 ExportReview(ids: ids, library: library, close: back)
             case .viewer(let ids, let index):
-                SampleViewer(ids: ids, library: library, index: index, back: back, export: { open(.export([$0])) })
+                ItemViewer(ids: ids, library: library, index: index, back: back, export: { open(.export([$0])) })
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -86,15 +89,18 @@ struct LibraryView: View {
         let source = folder.map { contents(of: $0) } ?? samples
         let visible = source.filter { id in
             switch filter {
-            case "Photos": id != 3
-            case "Videos": id == 3
+            case "Photos": library.media[id]?.isImage ?? (id != 3)
+            case "Videos": library.media[id]?.isVideo ?? (id == 3)
+            case "Other": library.media[id].map { !$0.isImage && !$0.isVideo } ?? false
             case "Favorites": favorites.contains(id)
             default: true
             }
         }
         let days = [("Today", 10...12), ("Sat, 12 July", 1...3), ("Fri, 11 July", 4...6), ("Thu, 10 July", 7...9)]
-        let groups = days.map { title, range in (title, visible.filter(range.contains)) }
+        let imported = visible.filter { library.media[$0] != nil }
+        let groups = [("Imported", imported)] + days.map { title, range in (title, visible.filter(range.contains)) }
         let ordered = groups.flatMap { $0.1 }
+        assert(ordered.count == visible.count && Set(ordered) == Set(visible))
         return libraryPage(bottom: folder == nil ? 170 : 40) {
             bar(hasBack: folder != nil) {
                 chip("Select", size: 15) {
@@ -110,7 +116,7 @@ struct LibraryView: View {
                 RoundButton(name: "Lock now", icon: "lock-simple", action: lock)
             }
             heading(folder ?? "your files.", subtitle: "Only in this vault.")
-            chips(["All", "Photos", "Videos", "Favorites"], active: filter) { filter = $0 }
+            chips(["All", "Photos", "Videos", "Favorites", "Other"], active: filter) { filter = $0 }
                 .padding(.bottom, 6)
             ForEach(groups, id: \.0) { title, ids in
                 if !ids.isEmpty {
@@ -140,7 +146,11 @@ struct LibraryView: View {
 
     private var search: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results = samples.filter { term.isEmpty || fixture($0).keywords.localizedCaseInsensitiveContains(term) }
+        let results = samples.filter { id in
+            let keywords = library.media[id]?.kind ?? fixture(id).keywords
+            return term.isEmpty || keywords.localizedCaseInsensitiveContains(term)
+                || (!hideFilenames && library.displayName(id).localizedCaseInsensitiveContains(term))
+        }
         return libraryPage {
             bar(hasBack: true) { EmptyView() }
             heading("search.", face: term.isEmpty ? "searching" : results.isEmpty ? "focused" : "happy")
@@ -154,7 +164,7 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, 16).frame(minHeight: 52).background(.white, in: Capsule())
-            chips(["Coast", "Blue", "Town", "Lemon"]) { query = $0 }
+            chips(library.media.isEmpty ? ["Coast", "Blue", "Town", "Lemon"] : ["Photo", "Video", "File"]) { query = $0 }
                 .padding(.top, 16).padding(.bottom, 27)
             if results.isEmpty {
                 VStack(spacing: 15) {
@@ -180,7 +190,7 @@ struct LibraryView: View {
                         open(.viewer(scope, index))
                     }
                 } label: {
-                    StoredImage(library: library, id: id)
+                    MediaPreview(library: library, id: id)
                         .clipShape(.rect(cornerRadius: 10))
                         .overlay(alignment: selecting ? .topTrailing : .bottomTrailing) {
                             Group {
@@ -199,8 +209,9 @@ struct LibraryView: View {
                             .foregroundStyle(.white).shadow(color: .black.opacity(0.3), radius: 4).padding(7)
                         }
                 }
-                .accessibilityLabel(hideFilenames ? "Private item" : fixture(id).name)
-                .accessibilityValue(id == 3 ? "Video poster" : favorites.contains(id) ? "Favorite" : "")
+                .accessibilityLabel(library.displayName(id))
+                .accessibilityValue([library.media[id]?.kind ?? (id == 3 ? "Video poster" : "Photo"),
+                                     favorites.contains(id) ? "Favorite" : nil].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             }
         }
@@ -232,6 +243,9 @@ struct LibraryView: View {
     private func folderList(moving: Bool) -> some View {
         let name = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
         let duplicate = folders.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        let full = folders.count >= LibraryCatalog.folderLimit
+        let tooLong = name.utf8.count > LibraryCatalog.folderNameLimit
+        let disabled = name.isEmpty || duplicate || full || tooLong
         return libraryPage(bottom: moving ? 40 : 126) {
             bar(hasBack: moving) {
                 RoundButton(name: "New folder", icon: "folder-plus") {
@@ -255,12 +269,12 @@ struct LibraryView: View {
                         icon("check").foregroundStyle(.white)
                             .frame(width: 44, height: 44).background(Color.ink, in: Circle())
                     }
-                    .accessibilityLabel("Create folder").disabled(name.isEmpty || duplicate)
-                    .opacity(name.isEmpty || duplicate ? 0.35 : 1)
+                    .accessibilityLabel("Create folder").disabled(disabled)
+                    .opacity(disabled ? 0.35 : 1)
                 }
                 .padding(.bottom, 16)
-                if duplicate {
-                    Text("Choose a new folder name.").font(.dm(13)).padding(.bottom, 8)
+                if full || tooLong || duplicate {
+                    Text(full ? "This vault has reached its folder limit." : tooLong ? "Choose a shorter name." : "Choose a new folder name.").font(.dm(13)).padding(.bottom, 8)
                 }
             } else if folders.isEmpty {
                 Text("Tap the folder button above to create your first folder.")
@@ -285,7 +299,7 @@ struct LibraryView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
                                 if let first = files.first {
-                                    StoredImage(library: library, id: first, mode: .fill)
+                                    MediaPreview(library: library, id: first, mode: .fill).id(first)
                                 } else {
                                     Image("scene-file-search").resizable().scaledToFit()
                                 }
@@ -354,41 +368,21 @@ private func chip(_ title: String, size: CGFloat = 13, selected: Bool = false, a
     .accessibilityAddTraits(selected ? .isSelected : [])
 }
 
-private struct StoredImage: View {
-    let library: SampleLibrary
-    let id: Int
-    var mode: ContentMode = .fit
-    @State private var decoded: UIImage?
-    @State private var failed = false
+extension SampleLibrary {
+    func displayName(_ id: Int) -> String {
+        hideFilenames ? "Private item" : media[id]?.name ?? fixture(id).name
+    }
 
-    var body: some View {
-        Group {
-            if let decoded {
-                Image(uiImage: decoded).resizable().aspectRatio(1, contentMode: mode)
-            } else {
-                Color.white.aspectRatio(1, contentMode: mode).overlay {
-                    if failed { icon("warning").accessibilityLabel("Original unavailable") }
-                    else { ProgressView() }
-                }
-            }
-        }
-        .task(id: id) {
-            decoded = nil
-            failed = false
-            let data = try? await library.original(id)
-            guard !Task.isCancelled else { return }
-            decoded = data.flatMap { UIImage(data: $0) }
-            failed = decoded == nil
-        }
-        .onDisappear { decoded = nil }
+    func displaySize(_ id: Int) -> String {
+        guard let length = lengths[id] else { return "Unavailable" }
+        return ByteCountFormatter.string(fromByteCount: Int64(length), countStyle: .file)
     }
 }
 
-private struct SampleViewer: View {
+private struct ItemViewer: View {
     let ids: [Int]
     let library: SampleLibrary
     @State var index: Int
-    private var hideFilenames: Bool { library.hideFilenames }
     let back: () -> Void
     let export: (Int) -> Void
 
@@ -398,16 +392,17 @@ private struct SampleViewer: View {
 
     private var item: Int { ids[index] }
     private var saved: Bool { library.favorites.contains(item) }
-    private func name(_ id: Int) -> String { hideFilenames ? "Private item" : fixture(id).name }
+    private func name(_ id: Int) -> String { library.displayName(id) }
 
     var body: some View {
         libraryPage {
             HStack {
                 RoundButton(name: "Back", icon: "caret-left", action: back)
-                Text(name(item)).font(.dm(18, .bold)).tracking(-0.5)
+                Text(name(item)).font(.dm(18, .bold)).tracking(-0.5).lineLimit(2).truncationMode(.middle)
                     .frame(maxWidth: .infinity).multilineTextAlignment(.center)
                 RoundButton(name: "Item details", icon: "info") {
-                    notice = "\(name(item))\nSynthetic \(item == 3 ? "video poster" : "photo")"
+                    let details = library.media[item]?.kind ?? (item == 3 ? "Synthetic video poster" : "Synthetic photo")
+                    notice = "\(name(item))\n\(details) · \(library.displaySize(item))"
                 }
             }
             .frame(minHeight: 50).padding(.bottom, 14)
@@ -416,8 +411,8 @@ private struct SampleViewer: View {
                 .overlay {
                     TabView(selection: $index) {
                         ForEach(ids.indices, id: \.self) { position in
-                            StoredImage(library: library, id: ids[position])
-                                .accessibilityLabel(name(ids[position])).tag(position)
+                            MediaPreview(library: library, id: ids[position], viewing: position == index)
+                                .tag(position)
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
@@ -432,22 +427,30 @@ private struct SampleViewer: View {
             }
             .disabled(ids.count == 1).padding(.top, 16)
             Spacer(minLength: 12)
-            HStack(spacing: 4) {
-                ForEach(ids.indices, id: \.self) { position in
-                    Button { index = position } label: {
-                        StoredImage(library: library, id: ids[position])
-                            .frame(maxWidth: 37).clipShape(.rect(cornerRadius: 5))
-                            .overlay {
-                                if position == index {
-                                    RoundedRectangle(cornerRadius: 7).stroke(Color.ink, lineWidth: 2).padding(-2)
-                                }
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 5) {
+                        ForEach(ids.indices, id: \.self) { position in
+                            Button { index = position } label: {
+                                MediaPreview(library: library, id: ids[position], compact: true)
+                                    .frame(width: 37, height: 37).clipShape(.rect(cornerRadius: 5))
+                                    .overlay {
+                                        if position == index {
+                                            RoundedRectangle(cornerRadius: 7).stroke(Color.ink, lineWidth: 2).padding(-2)
+                                        }
+                                    }
                             }
+                            .accessibilityLabel(name(ids[position]))
+                            .accessibilityAddTraits(position == index ? .isSelected : [])
+                            .id(position)
+                        }
                     }
-                    .accessibilityLabel(name(ids[position]))
-                    .accessibilityAddTraits(position == index ? .isSelected : [])
+                    .padding(3)
                 }
+                .scrollIndicators(.hidden)
+                .onChange(of: index, initial: true) { _, i in reader.scrollTo(i, anchor: .center) }
             }
-            .frame(maxWidth: .infinity).padding(.horizontal, -7).padding(.top, 27).padding(.bottom, 19)
+            .padding(.top, 24).padding(.bottom, 16)
             HStack(spacing: 0) {
                 tool(saved ? "heart-fill" : "heart", saved ? "Saved" : "Favorite") {
                     let id = item, removing = saved
@@ -460,7 +463,9 @@ private struct SampleViewer: View {
                     }
                 }
                 .accessibilityHint(saved ? "Remove from Favorites" : "Add to Favorites")
-                tool("sliders-horizontal", "Edit") { notice = "Editing is unavailable in this preview." }
+                if library.media[item] == nil {
+                    tool("sliders-horizontal", "Edit") { notice = "Editing is unavailable in this preview." }
+                }
                 tool("export", "Share") { export(item) }
                     .accessibilityIdentifier("export.viewer")
                     .accessibilityHint("Review the original before exporting to Files")
@@ -471,7 +476,8 @@ private struct SampleViewer: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
-        .alert("Sample preview", isPresented: Binding(get: { !notice.isEmpty }, set: { if !$0 { notice = "" } })) {
+        .alert(library.media[item] == nil ? "Sample preview" : "Item details",
+               isPresented: Binding(get: { !notice.isEmpty }, set: { if !$0 { notice = "" } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(notice) }
         .overlay(alignment: .bottom) {
@@ -523,5 +529,5 @@ private let fixtures = [
 private func fixture(_ id: Int) -> (name: String, keywords: String) {
     guard fixtures.indices.contains(id - 1) else { return ("Private item", "") }
     let (name, tags) = fixtures[id - 1]
-    return (name, tags + " " + name)
+    return (name, tags + (id == 3 ? " video" : " photo"))
 }

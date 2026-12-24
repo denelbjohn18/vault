@@ -21,7 +21,9 @@ struct SettingsView: View {
                 row("archive", "Backup & restore") { session.showBackup() }
                 row("devices", "Sync this vault") { message = "Device sync is unavailable in this build." }
                 row("hard-drives", "Vault storage") {
-                    message = "\(library.samples.count) of 12 sample files added. No personal files are stored."
+                    let total = library.lengths.values.reduce(0, +)
+                    let size = ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
+                    message = "\(library.samples.count) of \(LibraryCatalog.itemLimit) items · \(size) of originals on this device."
                 }
                 row("users", "Shared files") { message = "Sharing is unavailable in this build." }
                 row("key", "Recovery words") {
@@ -32,7 +34,7 @@ struct SettingsView: View {
             Spacer(minLength: 22)
             Button("Lock vault", action: session.lock).buttonStyle(VaultActionStyle())
         }
-        .alert("Practice vault", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+        .alert("Vault", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
         .fullScreenCover(isPresented: $showingPrivacy) {

@@ -2,17 +2,25 @@ import Foundation
 import Observation
 
 struct LibraryCatalog: Codable, Equatable {
+    static let itemLimit = 128
+    static let folderLimit = 256
+    static let folderNameLimit = 1024
     var samples: [Int] = []
     var favorites: Set<Int> = []
     var folders: [String: [Int]] = [:]
     var hideFilenames = false
     var backupPreview = false
+    var media: [Int: MediaMetadata]?  // Absent from existing sample catalogs.
 
     func validate(resourceIDs: Set<Int>) throws {
         let ids = Set(samples)
+        let imported = media ?? [:]
+        guard samples.count <= Self.itemLimit, imported.count <= Self.itemLimit
+        else { throw StoreError.tooLarge }
         let filed = folders.values.flatMap { $0 }
         guard ids.count == samples.count, ids == resourceIDs,
-              ids.allSatisfy({ (1...12).contains($0) }),
+              ids.allSatisfy({ (1...Self.itemLimit + 12).contains($0) }),
+              Set(imported.keys) == ids.filter({ $0 > 12 }), imported.values.allSatisfy(\.valid),
               favorites.isSubset(of: ids), Set(filed).isSubset(of: ids),
               Set(filed).count == filed.count, !folders.keys.contains("")
         else { throw StoreError.corrupt }
@@ -29,6 +37,7 @@ final class SampleLibrary {
     private(set) var writeFailed = false
 
     var samples: [Int] { catalog.samples }
+    var media: [Int: MediaMetadata] { catalog.media ?? [:] }
     var folders: [String: [Int]] { catalog.folders }
     var favorites: Set<Int> { catalog.favorites }
     var hideFilenames: Bool { catalog.hideFilenames }
@@ -45,10 +54,16 @@ final class SampleLibrary {
 
     func makeBackup(words: String) async throws -> BackupFile {
         guard !saving, isUnlocked else { throw StoreError.locked }
-        let id = UUID()
-        let ciphertext = try await store.encryptedBackup(handle: handle, id: id, words: words)
+        let file = try await store.encryptedBackup(handle: handle, id: UUID(), words: words)
         guard isUnlocked else { throw StoreError.locked }
-        return BackupFile(id: id, ciphertext: ciphertext)
+        return file
+    }
+
+    func read(_ id: Int, range: Range<UInt64>) async throws -> Data {
+        guard isUnlocked else { throw StoreError.locked }
+        let bytes = try await store.read(handle: handle, id: id, range: range)
+        guard isUnlocked, !Task.isCancelled else { throw StoreError.locked }
+        return bytes
     }
 
     func clear() {
@@ -81,6 +96,24 @@ final class SampleLibrary {
         try await commit(newCatalog, adding: sources)
     }
 
+    func importMedia(_ sources: [MediaSource], to folder: String?) async throws {
+        guard !sources.isEmpty, folder.map({ folders[$0] != nil }) ?? true else { throw StoreError.corrupt }
+        guard samples.count + sources.count <= LibraryCatalog.itemLimit else { throw StoreError.tooLarge }
+        var next = catalog
+        var metadata = media
+        var staged: [Int: MediaSource] = [:]
+        var id = 13
+        for source in sources {
+            while metadata[id] != nil { id += 1 }
+            metadata[id] = source.metadata
+            staged[id] = source
+            next.samples.append(id)
+            if let folder { next.folders[folder]?.append(id) }
+        }
+        next.media = metadata
+        try await commit(next, staged: staged)
+    }
+
     @discardableResult
     func change(_ modify: (inout LibraryCatalog) -> Void) async -> Bool {
         guard !saving else { return false }
@@ -95,13 +128,13 @@ final class SampleLibrary {
         }
     }
 
-    private func commit(_ next: LibraryCatalog, adding: [Int: URL] = [:]) async throws {
+    private func commit(_ next: LibraryCatalog, adding: [Int: URL] = [:], staged: [Int: MediaSource] = [:]) async throws {
         guard !saving, store.isCurrent(handle) else { throw StoreError.locked }
         saving = true
         defer { saving = false }
-        try next.validate(resourceIDs: Set(lengths.keys).union(adding.keys))
+        try next.validate(resourceIDs: Set(lengths.keys).union(adding.keys).union(staged.keys))
         let bytes = try PropertyListEncoder().encode(next)
-        let saved = try await store.save(handle: handle, catalog: bytes, adding: adding)
+        let saved = try await store.save(handle: handle, catalog: bytes, adding: adding, staged: staged)
         guard store.isCurrent(handle) else { throw StoreError.locked }
         lengths = saved
         catalog = next

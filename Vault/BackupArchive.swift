@@ -16,24 +16,30 @@ struct BackupContents: Equatable, Sendable {
         struct Members: Decodable {
             init(from decoder: Decoder) throws {
                 guard let count = try decoder.unkeyedContainer().count,
-                      count <= BackupContents.sampleIDs.count else { throw BackupError.damaged }
+                      count <= LibraryCatalog.itemLimit else { throw BackupError.damaged }
             }
         }
+    }
+
+    static func portableCatalog(_ catalog: Data, resources: Set<Int>) throws -> LibraryCatalog {
+        let decoder = PropertyListDecoder()
+        guard let bounds = try? decoder.decode(FolderBounds.self, from: catalog)
+        else { throw BackupError.damaged }
+        guard bounds.folders.count <= LibraryCatalog.folderLimit,
+              bounds.folders.keys.allSatisfy({ $0.utf8.count <= LibraryCatalog.folderNameLimit })
+        else { throw BackupError.tooLarge }
+        do {
+            let library = try decoder.decode(LibraryCatalog.self, from: catalog)
+            try library.validate(resourceIDs: resources)
+            return library
+        } catch { throw BackupError.damaged }
     }
 
     func validate() throws {
         guard catalog.count <= Self.catalogLimit, originals.count <= Self.sampleIDs.count,
               originals.values.allSatisfy({ $0.count <= Self.originalLimit })
         else { throw BackupError.tooLarge }
-        let decoder = PropertyListDecoder()
-        guard let bounds = try? decoder.decode(FolderBounds.self, from: catalog)
-        else { throw BackupError.damaged }
-        guard bounds.folders.count <= 256, bounds.folders.keys.allSatisfy({ $0.utf8.count <= 1024 })
-        else { throw BackupError.tooLarge }
-        do {
-            let library = try decoder.decode(LibraryCatalog.self, from: catalog)
-            try library.validate(resourceIDs: Set(originals.keys))
-        } catch { throw BackupError.damaged }
+        _ = try Self.portableCatalog(catalog, resources: Set(originals.keys))
         for (id, bytes) in originals {
             guard let url = Bundle.main.url(forResource: "fixture-\(id)", withExtension: "png"),
                   let sample = try? Data(contentsOf: url) else { throw BackupError.unavailable }

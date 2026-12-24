@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SampleImportView: View {
     let existing: [Int]
     let folders: [String]
     let commit: ([Int], String?) async throws -> Void
+    let importMedia: ([MediaSource], String?) async throws -> Void
     let close: () -> Void
 
     private enum Step: Hashable {
@@ -11,57 +13,93 @@ struct SampleImportView: View {
     }
 
     private enum Source: String {
-        case photos = "Photo library", files = "Files", paste = "Paste"
+        case photos = "Photos", files = "Files", practice = "Bundled samples"
     }
 
     private let samples = [10, 11, 12, 1, 5, 2, 3, 4, 6, 7, 8, 9]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: Step = .add
-    @State private var source: Source = .photos
+    @State private var source: Source = .practice
+    @State private var pickingPhotos = false
+    @State private var pickingFiles = false
+    @State private var request: Source?
+    @State private var media: [MediaSource] = []
     @State private var selected: [Int] = []
     @State private var reviewing: [Int] = []
     @State private var destination: String?
-    @State private var saving = false
-    @State private var saveTask: Task<Void, Never>?
-    @State private var failed = false
+    @State private var task: Task<Void, Never>?
+    @State private var failure: String?
     @State private var added = Set<Int>()
 
     private var available: [Int] {
         samples.filter { !existing.contains($0) && !added.contains($0) }
     }
 
-    private var count: String {
-        selected.count == 1 ? "1 item" : "\(selected.count) items"
+    private var capacity: Int {
+        max(0, LibraryCatalog.itemLimit - Set(existing).union(added).count)
     }
 
-    private func start(_ choice: Source) {
-        source = choice
+    private var count: String {
+        let total = source == .practice ? selected.count : media.count
+        return total == 1 ? "1 item" : "\(total) items"
+    }
+
+    private func cancel() {
+        request = nil
+        task?.cancel()
+        media = []
+        selected = []
+        reviewing = []
         destination = nil
-        selected = Array(available.prefix(choice == .photos ? 2 : 1))
-        if choice == .paste {
-            reviewing = selected
-            step = .review
-        } else {
-            step = .choose
+        step = .add
+    }
+
+    private func prepare(_ selection: MediaSelection, from origin: Source) {
+        guard request == origin, task == nil else { return }
+        request = nil
+        task = Task {
+            defer { task = nil }
+            do {
+                let sources = try await selection.prepare(limit: capacity)
+                try Task.checkCancellation()
+                guard !sources.isEmpty else { return }
+                media = sources
+                source = origin
+                destination = nil
+                step = .review
+            } catch {
+                guard !Task.isCancelled else { return }
+                if case StoreError.tooLarge = error {
+                    let size = StreamResource.maxLength >> 30
+                    failure = "Choose up to \(capacity) items. Each file must be \(size) GiB or smaller."
+                } else {
+                    failure = "Choose downloaded photos, videos or individual files. Check available space and try again. Nothing was added."
+                }
+            }
         }
     }
 
     private func save() {
-        guard step == .review || step == .paused else { return }
+        guard task == nil, step == .review || step == .paused else { return }
         var remaining = Set(available)
         let batch = selected.filter { remaining.remove($0) != nil }
-        guard !batch.isEmpty, !saving else { return }
-        saving = true
-        saveTask = Task {
-            defer { saving = false; saveTask = nil }
+        let total = source == .practice ? batch.count : media.count
+        guard total > 0 else { return }
+        task = Task {
+            defer { task = nil }
             do {
-                try await commit(batch, destination)
-                added.formUnion(batch)
-                step = .saved(batch.count)
-            } catch StoreError.locked {
-                if Task.isCancelled { step = .paused }
+                try Task.checkCancellation()
+                if source == .practice {
+                    try await commit(batch, destination)
+                    added.formUnion(batch)
+                } else {
+                    try await importMedia(media, destination)
+                    media = []
+                }
+                step = .saved(total)
             } catch {
-                failed = true
+                if Task.isCancelled { cancel() }
+                else { failure = "Check free space and retry, or go back to cancel. Your originals are unchanged." }
             }
         }
     }
@@ -77,21 +115,41 @@ struct SampleImportView: View {
             }
         }
         .id(step)
-        .disabled(saving)
+        .disabled(task != nil)
         .overlay {
-            if saving {
+            if task != nil {
                 VStack(spacing: 12) {
-                    ProgressView("Saving and verifying files…")
-                    Button("Cancel import") { saveTask?.cancel() }.frame(minHeight: 44)
+                    ProgressView(step == .add ? "Preparing files for review…" : "Saving and verifying files…")
+                    Button("Cancel import") { task?.cancel() }.frame(minHeight: 44)
                 }
                 .padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
             }
         }
-        .onDisappear { saveTask?.cancel() }
-        .alert("Import couldn’t be saved", isPresented: $failed) {
+        .sheet(isPresented: $pickingPhotos, onDismiss: { request = nil }) {
+            MediaPicker(limit: capacity) { providers in
+                pickingPhotos = false
+                prepare(.photos(providers), from: .photos)
+            }
+        }
+        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.data],
+                      allowsMultipleSelection: true) { result in
+            guard request == .files else { return }
+            switch result {
+            case .success(let urls): prepare(.files(urls), from: .files)
+            case .failure:
+                request = nil
+                failure = "Files couldn’t open this selection. Try downloaded files on this device."
+            }
+        } onCancellation: { request = nil }
+        .onDisappear(perform: cancel)
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in cancel() }
+        .alert("Import couldn’t finish", isPresented: Binding(
+            get: { failure != nil }, set: { if !$0 { failure = nil } }
+        )) {
             Button("OK") {}
         } message: {
-            Text("The previous vault is unchanged. Check free space and retry, or go back to cancel.")
+            Text(failure ?? "")
         }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: step == .add ? 36 : 0,
                                          topTrailingRadius: step == .add ? 36 : 0))
@@ -131,16 +189,43 @@ struct SampleImportView: View {
     @ViewBuilder private var sources: some View {
         bar()
         heading("add items.")
-        Text("Bundled samples").font(.dm(17, .bold)).padding(.vertical, 20)
-        Button { start(.photos) } label: {
+        Button {
+            request = .photos
+            pickingPhotos = true
+        } label: {
             HStack(spacing: 9) {
                 Image("icon-plus").resizable().frame(width: 21, height: 21).accessibilityHidden(true)
-                Text("Photo library")
+                Text("Photos and videos")
             }
         }
         .buttonStyle(VaultActionStyle())
+        .accessibilityIdentifier("import.media")
+        .disabled(capacity == 0)
+        .padding(.vertical, 16)
+
+        Button {
+            request = .files
+            pickingFiles = true
+        } label: { row("Files", icon: "file", value: "Individual files") }
+        .accessibilityIdentifier("import.files")
+        .disabled(capacity == 0)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        if capacity == 0 {
+            caption("This vault has reached its limit of \(LibraryCatalog.itemLimit) items.")
+        } else {
+            caption("Test with replaceable copies. Choose downloaded items to stay offline. Photos and Files may download cloud items. Live Photos import as stills. Originals stay in place.")
+        }
+
+        Text("Practice import").font(.dm(17, .bold)).padding(.vertical, 18)
+        Button {
+            source = .practice
+            destination = nil
+            selected = Array(available.prefix(min(2, capacity)))
+            step = .choose
+        } label: { row("Bundled samples", icon: "images", value: "\(available.count) available") }
         .accessibilityIdentifier("import.photos")
-        .disabled(available.isEmpty)
+        .disabled(available.isEmpty || capacity == 0)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
 
         Text("Create something new").font(.dm(17, .bold)).padding(.vertical, 18)
         HStack(spacing: 8) {
@@ -166,17 +251,6 @@ struct SampleImportView: View {
         }
         .font(.dm(17, .semibold))
 
-        VStack(spacing: 2) {
-            Button { start(.files) } label: { row("Files", icon: "file", value: "Sample") }
-                .accessibilityIdentifier("import.files")
-            Button { start(.paste) } label: { row("Paste a copy", icon: "clipboard", value: "Sample") }
-                .accessibilityIdentifier("import.paste")
-        }
-        .disabled(available.isEmpty)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .padding(.top, 16)
-        caption(available.isEmpty ? "All samples are already in this vault." :
-                    "Only bundled samples are used. No device files or clipboard access.")
         Spacer(minLength: 0)
     }
 
@@ -217,6 +291,7 @@ struct SampleImportView: View {
                         }
                 }
                 .accessibilityLabel("Sample \(id)")
+                .disabled(!checked && selected.count >= capacity)
                 .accessibilityIdentifier("import.sample.\(id)")
                 .accessibilityAddTraits(checked ? .isSelected : [])
             }
@@ -226,7 +301,7 @@ struct SampleImportView: View {
 
     @ViewBuilder private var picker: some View {
         bar { step = .add }
-        PageTitle(text: source == .photos ? "choose photos." : "files.", face: selected.isEmpty ? "curious" : "happy")
+        PageTitle(text: "choose samples.", face: selected.isEmpty ? "curious" : "happy")
         Text("Sample items available to import.")
             .font(.dm(15)).foregroundStyle(Color.secondaryInk)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
@@ -243,12 +318,33 @@ struct SampleImportView: View {
     }
 
     @ViewBuilder private var review: some View {
-        bar { step = source == .paste ? .add : .choose }
+        bar {
+            if source == .practice { step = .choose }
+            else { cancel() }
+        }
         PageTitle(text: "review import.", face: "focused")
         Text("\(count) from \(source.rawValue)")
             .font(.dm(15)).foregroundStyle(Color.secondaryInk)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-        grid(reviewing)
+        if source == .practice {
+            grid(reviewing)
+        } else {
+            VStack(spacing: 2) {
+                ForEach(Array(media.enumerated()), id: \.offset) { _, item in
+                    HStack {
+                        Text(item.name).multilineTextAlignment(.leading)
+                        Spacer()
+                        Text(Int64(item.length), format: .byteCount(style: .file))
+                            .font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                    }
+                    .padding(15)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 7))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .padding(.top, 16)
+        }
         VStack(spacing: 2) {
             Menu {
                 Button("This vault") { destination = nil }
@@ -259,28 +355,42 @@ struct SampleImportView: View {
                 row("Save in folder", icon: "folder", value: destination ?? "This vault")
             }
             .accessibilityIdentifier("import.destination")
-            Toggle("Skip duplicates", isOn: .constant(true))
-                .tint(Color.switchOn)
-                .disabled(true)
-                .padding(.horizontal, 15).frame(minHeight: 62)
-                .background(.white, in: RoundedRectangle(cornerRadius: 7))
-            Toggle("Optimize storage", isOn: .constant(false))
-                .disabled(true)
-                .padding(.horizontal, 15).frame(minHeight: 62)
-                .background(.white, in: RoundedRectangle(cornerRadius: 7))
+            if source == .practice {
+                Toggle("Skip duplicates", isOn: .constant(true))
+                    .tint(Color.switchOn)
+                    .disabled(true)
+                    .padding(.horizontal, 15).frame(minHeight: 62)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 7))
+                Toggle("Optimize storage", isOn: .constant(false))
+                    .disabled(true)
+                    .padding(.horizontal, 15).frame(minHeight: 62)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 7))
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .padding(.top, 16)
-        caption("Duplicates are always skipped. Storage optimization is unavailable for samples.")
+        if source == .practice {
+            caption("Duplicates are always skipped. Storage optimization is unavailable for samples.")
+        } else {
+            caption(source == .photos
+                    ? "Vault saves the current version from Photos. Live Photos become still images. Originals stay in Photos."
+                    : "Vault saves a copy of each file. Your originals stay in Files.")
+        }
         Spacer(minLength: 16)
-        Button("Import sample items", action: save)
+        Button(source == .practice ? "Import sample items" : "Import \(count)", action: save)
             .buttonStyle(VaultActionStyle())
             .accessibilityIdentifier("import.commit")
-            .disabled(selected.isEmpty)
-        Button("Preview an interruption") { step = .paused }
-            .font(.dm(14, .medium)).frame(minHeight: 44)
-            .accessibilityIdentifier("import.pause")
-            .disabled(selected.isEmpty)
+            .disabled(source == .practice ? selected.isEmpty : media.isEmpty)
+        if source == .practice {
+            Button("Preview an interruption") { step = .paused }
+                .font(.dm(14, .medium)).frame(minHeight: 44)
+                .accessibilityIdentifier("import.pause")
+                .disabled(selected.isEmpty)
+        } else {
+            Button("Cancel import", action: cancel)
+                .font(.dm(14, .medium)).frame(minHeight: 44)
+                .accessibilityIdentifier("import.cancel")
+        }
     }
 
     private func result(_ scene: String, title: String, detail: String) -> some View {

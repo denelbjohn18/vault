@@ -13,24 +13,20 @@ struct BackupFileTests {
                                   originals: [number: Data(contentsOf: url)])
     }
 
-    private func file(_ number: Int) throws -> BackupFile {
-        let id = UUID()
-        return try BackupFile(id: id, ciphertext: BackupArchive.seal(sample(number), id: id, words: words))
-    }
-
     @Test func portableFileAuthenticatesTheArchiveIDAndContents() async throws {
-        let original = try file(2)
+        let id = UUID()
+        let ciphertext = try BackupArchive.seal(sample(2), id: id, words: words)
         let url = URL.temporaryDirectory.appending(path: "\(UUID()).vaultbackup")
         defer { try? FileManager.default.removeItem(at: url) }
-        let bytes = original.bytes
+        let bytes = Data(id.uuidString.utf8) + ciphertext
         #expect(bytes.count == 10_000_036)
         try bytes.write(to: url)
         let imported = try await BackupFile.read(url)
         try await imported.verify(words: words.uppercased())
-        #expect(imported.id == original.id)
-        #expect(imported.ciphertext == original.ciphertext)
+        #expect(imported.id == id)
+        #expect(try imported.legacyBytes() == ciphertext)
         await #expect(throws: BackupError.wrongWords) { try await imported.verify(words: self.wrong) }
-        try BackupFile(id: UUID(), ciphertext: original.ciphertext).bytes.write(to: url)
+        try (Data(UUID().uuidString.utf8) + ciphertext).write(to: url)
         await #expect(throws: BackupError.wrongWords) { try await BackupFile.read(url).verify(words: self.words) }
         var damaged = bytes
         damaged[damaged.count - 1] ^= 1

@@ -77,6 +77,14 @@ struct ExportTests {
         #expect(session.outcome == .failed && session.files.isEmpty)
     }
 
+    @Test func privateNamesAndUnexpectedPathsNeverReachExportSuggestions() {
+        let media = [13: MediaMetadata(name: "Dinner with family.mp4", typeIdentifier: "public.mpeg-4")]
+        session.review([13], originals: [:], media: media, hide: true)
+        #expect(session.files.first?.filename == "Item-13.mp4")
+        session.review([13], originals: [:], media: [13: MediaMetadata(name: "../unsafe", typeIdentifier: "public.data")])
+        #expect(session.files.isEmpty && session.outcome == .unavailable)
+    }
+
     @Test func lockDeniesPendingReadsAndIgnoresLateCallbacks() throws {
         session.review([10], originals: [10: try sample(10)])
         let pending = try #require(session.files.first)

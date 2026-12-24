@@ -134,7 +134,7 @@ final class VaultSession {
                 let opened: OpenedVault
                 if let file = self.selectedFile {
                     self.transferStatus = "Verifying and restoring…"
-                    opened = try await self.store.restore(file.ciphertext, id: file.id, words: recovery, newPattern: pattern)
+                    opened = try await self.store.restore(file, words: recovery, newPattern: pattern)
                 } else {
                     opened = try await self.store.recover(words: recovery, newPattern: pattern)
                 }

@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 @MainActor
 final class ExportItem: Identifiable, Transferable {
     nonisolated let id: Int
-    nonisolated var filename: String { "Sample-\(id).png" }
+    nonisolated let filename: String
+    let imported: Bool
+    private var revoked = false
+    var mayExport: Bool { !revoked && authorized() }
     let hasGPS: Bool
     let hasCamera: Bool
     private(set) var data: Data?
@@ -22,10 +25,21 @@ final class ExportItem: Identifiable, Transferable {
               let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         else { return nil }
         self.id = id
+        filename = "Sample-\(id).png"
+        imported = false
         self.data = data
         hasGPS = metadata[kCGImagePropertyGPSDictionary] != nil
         let tiff = metadata[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
         hasCamera = tiff?[kCGImagePropertyTIFFMake] != nil || tiff?[kCGImagePropertyTIFFModel] != nil
+    }
+
+    init(id: Int, name: String, authorized: @escaping @MainActor () -> Bool) {
+        self.id = id
+        filename = name
+        imported = true
+        hasGPS = false
+        hasCamera = false
+        self.authorized = authorized
     }
 
     nonisolated static var transferRepresentation: some TransferRepresentation {
@@ -36,11 +50,11 @@ final class ExportItem: Identifiable, Transferable {
     }
 
     func original() throws -> Data {
-        guard authorized(), let data else { throw CancellationError() }
+        guard mayExport, let data else { throw CancellationError() }
         return data
     }
 
-    func revoke() { data = nil }
+    func revoke() { revoked = true; data = nil }
 }
 
 @MainActor @Observable
@@ -55,11 +69,45 @@ final class ExportSession {
     private(set) var files: [ExportItem] = []
     private(set) var outcome: Outcome?
     var presenting = false
+    private(set) var export: OriginalExport?
+    var exportingFiles = false
+    private(set) var preparing: Task<Void, Never>?
+    var includesMedia: Bool { files.contains(where: \.imported) }
 
-    func review(_ ids: [Int], originals: [Int: Data],
+    func confirm(library: SampleLibrary) {
+        guard !files.isEmpty, library.isUnlocked, preparing == nil, export == nil else { return }
+        guard includesMedia else { presenting = true; return }
+        preparing = Task {
+            do {
+                let result = try await OriginalExport.prepare(files, library: library)
+                try Task.checkCancellation()
+                guard library.isUnlocked else { throw StoreError.locked }
+                export = result
+                exportingFiles = true
+                preparing = nil
+            } catch {
+                if !Task.isCancelled { complete(.failure(error)) }
+            }
+        }
+    }
+
+    func review(_ ids: [Int], originals: [Int: Data], media: [Int: MediaMetadata] = [:], hide: Bool = false,
                 authorized: @escaping @MainActor () -> Bool = { true }) {
         clear()
-        let items = ids.compactMap { ExportItem(id: $0, data: originals[$0], authorized: authorized) }
+        var names = Set(ids.filter { $0 <= 12 }.map { "sample-\($0).png" })
+        let items = ids.compactMap { id -> ExportItem? in
+            guard id > 12 else { return ExportItem(id: id, data: originals[id], authorized: authorized) }
+            guard let info = media[id], info.valid else { return nil }
+            var name = info.name
+            if hide || name.hasPrefix(".") || names.contains(name.lowercased()) {
+                let ext = (info.name as NSString).pathExtension
+                let suffix = ext.isEmpty || ext.utf8.count > 32 ? "" : "." + ext
+                name = "Item-\(id)" + suffix
+                while names.contains(name.lowercased()) { name = "_" + name }
+            }
+            names.insert(name.lowercased())
+            return ExportItem(id: id, name: name, authorized: authorized)
+        }
         guard !ids.isEmpty, items.count == ids.count, Set(ids).count == ids.count else {
             outcome = .unavailable
             return
@@ -84,6 +132,11 @@ final class ExportSession {
     }
 
     func clear() {
+        preparing?.cancel()
+        preparing = nil
+        exportingFiles = false
+        export?.discard()
+        export = nil
         presenting = false
         files.forEach { $0.revoke() }
         files = []
@@ -102,7 +155,7 @@ struct ExportReview: View {
     var body: some View {
         @Bindable var session = session
         VaultPage {
-            RoundButton(name: "Close", icon: "x", action: close)
+            RoundButton(name: "Close", icon: "x", action: leave)
                 .frame(maxWidth: .infinity, minHeight: 50, alignment: .trailing)
                 .padding(.bottom, 14)
             if let outcome = session.outcome {
@@ -116,12 +169,14 @@ struct ExportReview: View {
         .foregroundStyle(Color.ink).font(.dm(15)).buttonStyle(.plain)
         .task(id: attempt) {
             var originals: [Int: Data] = [:]
-            for id in ids {
+            for id in ids where id <= 12 {
                 guard !Task.isCancelled, let bytes = try? await library.original(id) else { break }
                 originals[id] = bytes
             }
             guard !Task.isCancelled, !library.lengths.isEmpty else { return }
-            session.review(ids, originals: originals) { [weak source = library] in source?.isUnlocked == true }
+            session.review(ids, originals: originals, media: library.media, hide: library.hideFilenames) {
+                [weak source = library] in source?.isUnlocked == true
+            }
         }
         .onDisappear(perform: session.clear)
         .onChange(of: phase) { _, phase in
@@ -130,13 +185,25 @@ struct ExportReview: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
             session.clear()
         }
-        .fileExporter(isPresented: $session.presenting, items: session.files, contentTypes: [.png],
-                      onCompletion: session.complete, onCancellation: session.cancel)
+        .background {
+            if session.includesMedia {
+                Color.clear.fileExporter(isPresented: $session.exportingFiles, items: session.export?.files ?? [],
+                                         contentTypes: [.data], onCompletion: session.complete, onCancellation: session.cancel)
+            } else {
+                Color.clear.fileExporter(isPresented: $session.presenting, items: session.files, contentTypes: [.png],
+                                         onCompletion: session.complete, onCancellation: session.cancel)
+            }
+        }
+    }
+
+    private func leave() {
+        session.clear()
+        close()
     }
 
     @ViewBuilder private var review: some View {
         PageTitle(text: "review export.", face: "focused")
-        Text(ids.count == 1 ? "1 original · PNG" : "\(ids.count) originals · PNG")
+        Text(ids.count == 1 ? "1 original" : "\(ids.count) originals")
             .foregroundStyle(Color.secondaryInk)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
         VStack(spacing: 2) {
@@ -148,7 +215,7 @@ struct ExportReview: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(file.filename).font(.dm(15, .semibold))
-                        Text(file.id == 3 ? "Video poster only · PNG" : "Synthetic photo · PNG")
+                        Text(library.media[file.id]?.kind ?? (file.id == 3 ? "Video poster only · PNG" : "Synthetic photo · PNG"))
                             .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     }
                     Spacer(minLength: 0)
@@ -160,8 +227,12 @@ struct ExportReview: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What leaves Vault").font(.dm(17, .semibold))
             Text("The names above are suggestions for Files. Each copy keeps the original bytes and all embedded metadata.")
-            Text(session.files.contains(where: \.hasGPS) ? "GPS location included." : "No GPS tags detected.")
-            Text(session.files.contains(where: \.hasCamera) ? "Camera make or model included." : "No camera make or model detected.")
+            if session.includesMedia {
+                Text("Imported originals may include GPS location, camera details and other private metadata.")
+            } else {
+                Text(session.files.contains(where: \.hasGPS) ? "GPS location included." : "No GPS tags detected.")
+                Text(session.files.contains(where: \.hasCamera) ? "Camera make or model included." : "No camera make or model detected.")
+            }
             Text("Location removal and smaller copies are unavailable.")
                 .foregroundStyle(Color.secondaryInk)
         }
@@ -173,10 +244,11 @@ struct ExportReview: View {
         .font(.dm(14, .medium)).padding(16)
         .background(.white, in: .rect(cornerRadius: 22)).padding(.top, 16)
         Spacer(minLength: 16)
-        Button("Export to Files") { session.presenting = true }
+        if session.preparing != nil { ProgressView("Preparing originals…") }
+        Button("Export to Files") { session.confirm(library: library) }
             .buttonStyle(VaultActionStyle()).accessibilityIdentifier("export.commit")
-            .disabled(session.files.isEmpty || session.presenting)
-        Button("Cancel", action: close)
+            .disabled(session.files.isEmpty || session.presenting || session.preparing != nil || session.export != nil)
+        Button("Cancel", action: leave)
             .font(.dm(14, .medium)).frame(minHeight: 44).accessibilityIdentifier("export.cancel")
     }
 
@@ -187,7 +259,7 @@ struct ExportReview: View {
         case .saved: "Files saved the copies outside Vault. Locking Vault won’t protect them."
         case .canceled: "You canceled the export in Files."
         case .failed: "Check the destination for partial copies and available space before trying again."
-        case .unavailable: "A selected PNG couldn’t be read. Go back and choose another item."
+        case .unavailable: "A selected original couldn’t be read. Go back and choose another item."
         }
         Text(detail + " Your vault originals are unchanged.")
             .foregroundStyle(Color.secondaryInk).padding(.top, 16)
@@ -196,7 +268,7 @@ struct ExportReview: View {
             Button("Review again") { attempt += 1 }
                 .buttonStyle(VaultActionStyle()).accessibilityIdentifier("export.retry")
         }
-        Button("Done", action: close)
+        Button("Done", action: leave)
             .buttonStyle(VaultActionStyle(light: outcome == .failed || outcome == .canceled))
             .padding(.top, 8).accessibilityIdentifier("export.done")
     }

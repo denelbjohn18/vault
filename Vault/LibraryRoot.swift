@@ -47,6 +47,9 @@ struct LibraryRoot: View {
             SampleImportView(existing: library.samples, folders: library.folders.keys.sorted()) { ids, folder in
                 try await library.add(ids, to: folder)
                 tab = .files
+            } importMedia: { sources, folder in
+                try await library.importMedia(sources, to: folder)
+                tab = .files
             } close: {
                 importing = false
             }

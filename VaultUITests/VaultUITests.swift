@@ -102,6 +102,10 @@ final class VaultUITests: XCTestCase {
         beginSetup()
         reviewFirstImport()
         finishFirstImport()
+        requestFileBackup()
+    }
+
+    private func requestFileBackup() {
         tap("Settings")
         tap("Backup & restore")
         expectText("back up this vault.")
@@ -113,10 +117,86 @@ final class VaultUITests: XCTestCase {
         tap("backup.files")
     }
 
+    #if VAULT_MEDIA_REHEARSAL && targetEnvironment(simulator)
+    // A disposable simulator seeded with the two synthetic test assets as the newest items.
+    func testImportPhotoAndVideo() {
+        beginSetup()
+        openFirstImport()
+        tap("import.media")
+        let video = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Video,'")).firstMatch
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 40))
+        XCTAssertTrue(photo.waitForExistence(timeout: 12))
+        for asset in [video, photo] {
+            let rect = asset.frame
+            XCTAssertTrue(app.frame.contains(rect))
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: rect.midX, dy: rect.midY)).tap()
+        }
+        tap("Add")
+        expectText("2 items from Photos")
+        tap("import.commit")
+        tap("import.viewFiles")
+        expectText("Imported")
+        let movie = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Video'")).firstMatch
+        XCTAssertTrue(movie.waitForExistence(timeout: 12))
+        movie.tap()
+        tap("Play video")
+        XCTAssertTrue(app.descendants(matching: .any)["viewer.playing"].firstMatch.waitForExistence(timeout: 15))
+        tap("export.viewer")
+        tap("export.commit")
+        let save = app.navigationBars.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["On My iPhone"].firstMatch.waitForExistence(timeout: 8))
+        save.tap()
+        expectText("export complete.")
+        tap("export.done")
+        tap("Back")
+        tap("Add items")
+        tap("import.files")
+        let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Bars'")).firstMatch
+        let browse = app.buttons["Browse"].firstMatch
+        if browse.waitForExistence(timeout: 8) { browse.tap() }
+        if !file.waitForExistence(timeout: 4) {
+            let phone = app.staticTexts["On My iPhone"].firstMatch
+            XCTAssertTrue(phone.waitForExistence(timeout: 15))
+            phone.tap()
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 15))
+        file.tap()
+        let open = app.navigationBars.buttons["Open"].firstMatch
+        if open.waitForExistence(timeout: 3) { open.tap() }
+        expectText("1 item from Files")
+        tap("import.commit")
+        tap("import.viewFiles")
+        expectText("Imported")
+        tap("Lock now")
+        enter(pattern, submit: "Unlock")
+        XCTAssertTrue(movie.waitForExistence(timeout: 12))
+        requestFileBackup()
+        saveAndRestoreLocalArchive()
+        expectText("Imported")
+        let restoredVideos = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Video'"))
+        XCTAssertEqual(restoredVideos.count, 2)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Photo'")).firstMatch.exists)
+        restoredVideos.firstMatch.tap()
+        tap("Play video")
+        XCTAssertTrue(app.descendants(matching: .any)["viewer.playing"].firstMatch.waitForExistence(timeout: 15))
+    }
+    #endif
+
     #if VAULT_FILES_REHEARSAL && targetEnvironment(simulator)
     // Only run with a fresh simulator. This test writes a synthetic archive to local Files.
     func testSaveAndRestoreThroughLocalFiles() {
         startFileBackup()
+        saveAndRestoreLocalArchive()
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Through the arch"].exists)
+    }
+    #endif
+
+    #if (VAULT_FILES_REHEARSAL || VAULT_MEDIA_REHEARSAL) && targetEnvironment(simulator)
+    private func saveAndRestoreLocalArchive() {
         let save = app.navigationBars.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 60))
         let local = app.staticTexts["On My iPhone"].firstMatch
@@ -151,8 +231,6 @@ final class VaultUITests: XCTestCase {
         enter(replacement, submit: "Continue")
         enter(replacement, submit: "Confirm pattern")
         expectText("your files.")
-        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
-        XCTAssertTrue(app.buttons["Through the arch"].exists)
     }
     #endif
 
@@ -203,7 +281,7 @@ final class VaultUITests: XCTestCase {
         enter(pattern, submit: "Continue")
     }
 
-    private func reviewFirstImport() {
+    private func openFirstImport() {
         enter(pattern, submit: "Confirm pattern")
         let label = app.staticTexts["setup.words"]
         XCTAssertTrue(label.waitForExistence(timeout: 12))
@@ -212,6 +290,10 @@ final class VaultUITests: XCTestCase {
         enterWords()
         tap("setup.continue")
         tap("Add your first items")
+    }
+
+    private func reviewFirstImport() {
+        openFirstImport()
         tap("import.photos")
         tap("import.review")
     }
