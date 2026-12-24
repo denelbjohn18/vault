@@ -9,6 +9,8 @@ jobs:
   test:
     runs-on: macos-latest
     timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,6 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -version
+          python3 -B scripts/test_release.py
           device=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           runtimes = json.load(sys.stdin)["devices"]

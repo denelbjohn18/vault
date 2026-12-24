@@ -27,6 +27,12 @@ The actual first-sharing date is the only unconditional factual placeholder. Do 
 6. Review terms with qualified counsel for the intended distribution. Check enforceability of the age/capacity rule, Mumbai jurisdiction, warranty wording and any mandatory consumer rules. No arbitration, zero-value liability cap or restriction on Apache rights has been added. Worldwide intent is not proof of worldwide compliance or distribution clearance.
 7. Publish the approved documents at stable public URLs, insert the first-sharing date in YYYY-MM-DD form, remove draft/review markers only after approval, and rebuild so bundled copies match. Use the existing release-checklist and archive checks. Do not change the checker to bypass unfinished disclosures. Public-hosting logs/cookies need their own assessment; the offline-app statements do not cover an uninspected website.
 
+## Operational checks
+
+Rehearse a support incident with synthetic records. Identify the affected information, restrict access, preserve a minimal private timeline, assign responsibility for decisions and verify notification contacts. Ask a qualified reviewer which reporting duties and deadlines apply. Record the fix, verify it and review deletion or required preservation of the incident records.
+
+Evaluate obligations for current public repository and support activity as well as the future app launch. Check the phased Indian commencement dates, Rule 14 grievance handling and Rule 8(3) retention separately. Review language options under sections 5 and 6 of the Act, including the Eighth Schedule, against the actual notice and consent flows. Keep these questions open until qualified review.
+
 ## Sources checked
 
 - [DPDP Act](https://www.meity.gov.in/static/uploads/2024/02/Digital-Personal-Data-Protection-Act-2023.pdf): scope, consent, security, rights and complaints.
