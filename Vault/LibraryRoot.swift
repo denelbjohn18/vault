@@ -22,7 +22,7 @@ struct LibraryRoot: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if firstVisit && library.samples.isEmpty {
+            if firstVisit && library.samples.isEmpty && library.folders.isEmpty {
                 empty
             } else {
                 LibraryView(tab: tab, library: library, lock: session.lock, add: { importing = true })
@@ -44,12 +44,8 @@ struct LibraryRoot: View {
             }
         }
         .fullScreenCover(isPresented: $importing) {
-            SampleImportView(existing: library.samples, folders: library.folders.keys.sorted()) { ids, folder in
-                try await library.add(ids, to: folder)
-                tab = .files
-            } importMedia: { sources, folder in
-                try await library.importMedia(sources, to: folder)
-                tab = .files
+            SampleImportView(library: library) { importedFolder in
+                tab = importedFolder ? .folders : .files
             } close: {
                 importing = false
             }

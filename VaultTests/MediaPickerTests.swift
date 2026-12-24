@@ -36,6 +36,16 @@ struct MediaPickerTests {
         }
     }
 
+    @Test func livePhotoRequiresTwoFreeSlotsBeforeLoading() async {
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: UTType.livePhoto.identifier, visibility: .all) { done in
+            Issue.record("Should reject a full batch before loading a resource")
+            done(nil, StoreError.unavailable)
+            return nil
+        }
+        await #expect(throws: StoreError.tooLarge) { try await MediaSelection.photos([provider]).prepare(limit: 1) }
+    }
+
     @Test func movieWinsOverStillPreviewAndUsesDeliveredExtension() async throws {
         let folder = try TransferFolder()
         let movie = folder.url.appending(path: "Original.mov")

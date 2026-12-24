@@ -2,10 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SampleImportView: View {
-    let existing: [Int]
-    let folders: [String]
-    let commit: ([Int], String?) async throws -> Void
-    let importMedia: ([MediaSource], String?) async throws -> Void
+    let library: SampleLibrary
+    let saved: (Bool) -> Void
+    private var folders: [String] { library.folders.keys.sorted() }
     let close: () -> Void
 
     private enum Step: Hashable {
@@ -13,7 +12,7 @@ struct SampleImportView: View {
     }
 
     private enum Source: String {
-        case photos = "Photos", files = "Files", practice = "Bundled samples"
+        case photos = "Photos", files = "Files", folder = "a folder", camera = "Camera", practice = "Bundled samples"
     }
 
     private let samples = [10, 11, 12, 1, 5, 2, 3, 4, 6, 7, 8, 9]
@@ -22,6 +21,9 @@ struct SampleImportView: View {
     @State private var source: Source = .practice
     @State private var pickingPhotos = false
     @State private var pickingFiles = false
+    @State private var takingPhoto = false
+    @State private var cameraFailure: String?
+    @State private var tree: FolderImport?
     @State private var request: Source?
     @State private var media: [MediaSource] = []
     @State private var selected: [Int] = []
@@ -29,14 +31,18 @@ struct SampleImportView: View {
     @State private var destination: String?
     @State private var task: Task<Void, Never>?
     @State private var failure: String?
-    @State private var added = Set<Int>()
 
     private var available: [Int] {
-        samples.filter { !existing.contains($0) && !added.contains($0) }
+        samples.filter { !library.samples.contains($0) }
     }
 
     private var capacity: Int {
-        max(0, LibraryCatalog.itemLimit - Set(existing).union(added).count)
+        max(0, LibraryCatalog.itemLimit - library.lengths.count)
+    }
+
+    private var folderRoot: String? {
+        guard let tree, let root = tree.paths.first else { return nil }
+        return try? tree.destinations(in: Set(folders), under: destination)[root]
     }
 
     private var count: String {
@@ -48,6 +54,8 @@ struct SampleImportView: View {
         request = nil
         task?.cancel()
         media = []
+        tree = nil
+        takingPhoto = false
         selected = []
         reviewing = []
         destination = nil
@@ -60,10 +68,20 @@ struct SampleImportView: View {
         task = Task {
             defer { task = nil }
             do {
-                let sources = try await selection.prepare(limit: capacity)
-                try Task.checkCancellation()
-                guard !sources.isEmpty else { return }
-                media = sources
+                if origin == .folder {
+                    guard case .files(let urls) = selection, urls.count == 1 else { throw StoreError.unavailable }
+                    let prepared = try await FolderImport.prepare(urls[0], limit: capacity)
+                    try Task.checkCancellation()
+                    _ = try prepared.destinations(in: Set(folders), under: nil)
+                    tree = prepared
+                    media = prepared.files
+                } else {
+                    let sources = try await selection.prepare(limit: capacity)
+                    try Task.checkCancellation()
+                    guard !sources.isEmpty else { return }
+                    guard sources.count + sources.compactMap(\.motion).count <= capacity else { throw StoreError.tooLarge }
+                    media = sources
+                }
                 source = origin
                 destination = nil
                 step = .review
@@ -71,9 +89,18 @@ struct SampleImportView: View {
                 guard !Task.isCancelled else { return }
                 if case StoreError.tooLarge = error {
                     let size = StreamResource.maxLength >> 30
-                    failure = "Choose up to \(capacity) items. Each file must be \(size) GiB or smaller."
+                    let limits = switch origin {
+                    case .folder: "Choose fewer folders or shorter paths. A vault holds up to \(LibraryCatalog.folderLimit) folders."
+                    case .photos: "A Live Photo uses two files, each up to \(LivePhotoImport.partLimit >> 20) MiB."
+                    default: "Each file must be \(size) GiB or smaller."
+                    }
+                    failure = "Room for \(capacity) more files. \(limits)"
                 } else {
-                    failure = "Choose downloaded photos, videos or individual files. Check available space and try again. Nothing was added."
+                    failure = switch origin {
+                    case .folder: "Choose a downloaded folder without links, packages or inaccessible files. Nothing was added."
+                    case .photos: "Choose downloaded items. Live Photos need both the image and motion. Nothing was added."
+                    default: "Choose downloaded files. Check available space and try again. Nothing was added."
+                    }
                 }
             }
         }
@@ -84,22 +111,27 @@ struct SampleImportView: View {
         var remaining = Set(available)
         let batch = selected.filter { remaining.remove($0) != nil }
         let total = source == .practice ? batch.count : media.count
-        guard total > 0 else { return }
+        guard total > 0 || tree != nil else { return }
         task = Task {
             defer { task = nil }
             do {
                 try Task.checkCancellation()
                 if source == .practice {
-                    try await commit(batch, destination)
-                    added.formUnion(batch)
+                    try await library.add(batch, to: destination)
+                } else if let tree {
+                    let root = folderRoot
+                    try await library.importFolder(tree, to: destination)
+                    destination = root
                 } else {
-                    try await importMedia(media, destination)
-                    media = []
+                    try await library.importMedia(media, to: destination)
                 }
+                media = []
+                tree = nil
+                saved(source == .folder)
                 step = .saved(total)
             } catch {
                 if Task.isCancelled { cancel() }
-                else { failure = "Check free space and retry, or go back to cancel. Your originals are unchanged." }
+                else { failure = "Check free space and retry. Canceling discards unsaved captures." }
             }
         }
     }
@@ -131,17 +163,36 @@ struct SampleImportView: View {
                 prepare(.photos(providers), from: .photos)
             }
         }
-        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: [.data],
-                      allowsMultipleSelection: true) { result in
-            guard request == .files else { return }
-            switch result {
-            case .success(let urls): prepare(.files(urls), from: .files)
-            case .failure:
+        .fullScreenCover(isPresented: $takingPhoto, onDismiss: {
+            failure = cameraFailure
+            cameraFailure = nil
+        }) {
+            CameraCapture { result in
+                guard request == .camera else { return }
                 request = nil
+                takingPhoto = false
+                switch result {
+                case .success(let capture?):
+                    media = [capture]
+                    source = .camera
+                    destination = nil
+                    step = .review
+                case .success(nil): break
+                case .failure(let error): cameraFailure = error.localizedDescription
+                }
+            }
+        }
+        .fileImporter(isPresented: $pickingFiles, allowedContentTypes: request == .folder ? [.folder] : [.data],
+                      allowsMultipleSelection: request != .folder) { result in
+            guard let request, request == .files || request == .folder else { return }
+            switch result {
+            case .success(let urls): prepare(.files(urls), from: request)
+            case .failure:
+                self.request = nil
                 failure = "Files couldn’t open this selection. Try downloaded files on this device."
             }
         } onCancellation: { request = nil }
-        .onDisappear(perform: cancel)
+        .onDisappear { if !takingPhoto { cancel() } }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in cancel() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in cancel() }
         .alert("Import couldn’t finish", isPresented: Binding(
@@ -210,10 +261,18 @@ struct SampleImportView: View {
         .accessibilityIdentifier("import.files")
         .disabled(capacity == 0)
         .clipShape(RoundedRectangle(cornerRadius: 22))
+        Button {
+            request = .folder
+            pickingFiles = true
+        } label: { row("Folder", icon: "folder", value: "Include subfolders") }
+        .accessibilityIdentifier("import.folder")
+        .disabled(folders.count >= LibraryCatalog.folderLimit)
+        .clipShape(RoundedRectangle(cornerRadius: 22))
+        .padding(.top, 4)
         if capacity == 0 {
-            caption("This vault has reached its limit of \(LibraryCatalog.itemLimit) items.")
+            caption("This vault has reached its limit of \(LibraryCatalog.itemLimit) files.")
         } else {
-            caption("Test with replaceable copies. Choose downloaded items to stay offline. Photos and Files may download cloud items. Live Photos import as stills. Originals stay in place.")
+            caption("Use replaceable copies. Choose downloaded items to stay offline. Photos and Files may fetch cloud items. Live Photos use two files.")
         }
 
         Text("Practice import").font(.dm(17, .bold)).padding(.vertical, 18)
@@ -229,14 +288,21 @@ struct SampleImportView: View {
 
         Text("Create something new").font(.dm(17, .bold)).padding(.vertical, 18)
         HStack(spacing: 8) {
-            VStack {
-                Image("scene-camera").resizable().scaledToFit().frame(height: 116)
-                    .accessibilityHidden(true)
-                Text("Private camera")
-                Text("Unavailable").font(.dm(13))
+            Button {
+                request = .camera
+                takingPhoto = true
+            } label: {
+                VStack {
+                    Image("scene-camera").resizable().scaledToFit().frame(height: 116)
+                        .accessibilityHidden(true)
+                    Text("Private camera")
+                    Text("Photo or video").font(.dm(13))
+                }
+                .frame(maxWidth: .infinity, minHeight: 217)
+                .background(.white, in: RoundedRectangle(cornerRadius: 30))
             }
-            .frame(maxWidth: .infinity, minHeight: 217)
-            .background(.white, in: RoundedRectangle(cornerRadius: 30))
+            .accessibilityIdentifier("import.camera")
+            .disabled(capacity == 0)
 
             VStack(spacing: 12) {
                 Image("icon-feather").resizable().frame(width: 42, height: 42)
@@ -330,11 +396,25 @@ struct SampleImportView: View {
             grid(reviewing)
         } else {
             VStack(spacing: 2) {
-                ForEach(Array(media.enumerated()), id: \.offset) { _, item in
+                if let tree {
+                    DisclosureGroup("\(tree.paths.count) folders including the root") {
+                        ForEach(tree.paths, id: \.self) { path in
+                            Text(path).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(15).background(.white)
+                }
+                ForEach(Array(media.enumerated()), id: \.offset) { index, item in
                     HStack {
-                        Text(item.name).multilineTextAlignment(.leading)
+                        VStack(alignment: .leading) {
+                            if let tree { Text(tree.parents[index]).font(.dm(13)).foregroundStyle(Color.secondaryInk) }
+                            Text(item.name).multilineTextAlignment(.leading)
+                            if let motion = item.motion {
+                                Label("Live Photo · " + motion.name, systemImage: "livephoto").font(.dm(13))
+                            }
+                        }
                         Spacer()
-                        Text(Int64(item.length), format: .byteCount(style: .file))
+                        Text(Int64(item.length + (item.motion?.length ?? 0)), format: .byteCount(style: .file))
                             .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     }
                     .padding(15)
@@ -372,15 +452,26 @@ struct SampleImportView: View {
         if source == .practice {
             caption("Duplicates are always skipped. Storage optimization is unavailable for samples.")
         } else {
-            caption(source == .photos
-                    ? "Vault saves the current version from Photos. Live Photos become still images. Originals stay in Photos."
-                    : "Vault saves a copy of each file. Your originals stay in Files.")
+            switch source {
+            case .photos:
+                caption("Originals stay in Photos. A Live Photo keeps the image and video together, including any sound.")
+            case .camera:
+                caption("Only Vault will keep this capture. Canceling or leaving Vault before import discards it.")
+            case .folder:
+                if let folderRoot {
+                    caption("Save as \(folderRoot). Includes hidden files. Finder metadata is skipped. Originals stay in Files.")
+                } else {
+                    caption("The path is too long. Choose a different destination.")
+                }
+            default:
+                caption("Vault saves a copy of each file. Your originals stay in Files.")
+            }
         }
         Spacer(minLength: 16)
-        Button(source == .practice ? "Import sample items" : "Import \(count)", action: save)
+        Button(source == .practice ? "Import sample items" : source == .folder ? "Import folder" : "Import \(count)", action: save)
             .buttonStyle(VaultActionStyle())
             .accessibilityIdentifier("import.commit")
-            .disabled(source == .practice ? selected.isEmpty : media.isEmpty)
+            .disabled(source == .practice ? selected.isEmpty : source == .folder ? folderRoot == nil : media.isEmpty)
         if source == .practice {
             Button("Preview an interruption") { step = .paused }
                 .font(.dm(14, .medium)).frame(minHeight: 44)
@@ -425,9 +516,13 @@ struct SampleImportView: View {
     @ViewBuilder private func complete(_ total: Int) -> some View {
         bar()
         let items = total == 1 ? "1 item" : "\(total) items"
-        result("saved", title: "files added.",
-               detail: "\(items) saved to \(destination ?? "This vault").\nYour originals are unchanged.")
-        Button("View files", action: close)
+        let detail = switch source {
+        case .folder: "Saved \(destination ?? "folder") with \(items). Your originals are unchanged."
+        case .camera: "Saved to \(destination ?? "this vault"). No copy was added to Photos."
+        default: "\(items) saved to \(destination ?? "This vault").\nYour originals are unchanged."
+        }
+        result("saved", title: source == .folder ? "folder added." : "files added.", detail: detail)
+        Button(source == .folder ? "View folders" : "View files", action: close)
             .buttonStyle(VaultActionStyle())
             .accessibilityIdentifier("import.viewFiles")
         Button("Add more") { step = .add }

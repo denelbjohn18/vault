@@ -123,6 +123,167 @@ struct BackupRestoreTests {
         await #expect(throws: StoreError.locked) { try await restored.read(14, range: 0..<1) }
     }
 
+    @Test @MainActor func pairedPhotoAndNestedFoldersSurviveRestoreAsOneLibrary() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let store = source.launch()
+        let initial = LibraryCatalog(folders: ["Trip": [], "Old/Title": []])
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
+        let library = try SampleLibrary(store: store, opened: opened)
+        let input = try TransferFolder()
+        let root = input.url.appending(path: "Trip")
+        let day = root.appending(path: "Day")
+        try FileManager.default.createDirectory(at: day.appending(path: "Empty"), withIntermediateDirectories: true)
+        let png = try Data(contentsOf: sample(5))
+        let motion = Data(repeating: 42, count: StreamResource.chunkSize + 13)
+        try png.write(to: day.appending(path: "Still.png"))
+        try motion.write(to: root.appending(path: "Movie.mov"))
+        let folder = try await FolderImport.prepare(root, limit: 2)
+        try await library.importFolder(folder, to: nil)
+        #expect(library.catalog.children(of: nil) == ["Old/Title", "Trip", "Trip (2)"])
+        #expect(library.catalog.children(of: "Trip (2)") == ["Trip (2)/Day"])
+        #expect(library.folders["Trip (2)/Day/Empty"] == [])
+        #expect(library.folders["Trip"] == [])
+        #expect(library.folders["Trip (2)/Day"] == [14])
+        try await library.importFolder(folder, to: "Trip")
+        #expect(library.catalog.children(of: "Trip") == ["Trip/Trip"])
+        let pair = try folder.files[1].paired(with: folder.files[0])
+        try await library.importMedia([pair], to: "Trip (2)/Day/Empty")
+        let stillID = try #require(library.samples.last)
+        let motionID = try #require(library.media[stillID]?.motionID)
+        #expect(!library.samples.contains(motionID))
+        #expect(library.lengths.count == 6 && library.samples.count == 5)
+        #expect(await library.change { $0.favorites = [stillID] })
+        let expected = library.catalog
+        let file = try await library.makeBackup(words: words)
+        store.lock()
+        library.clear()
+        source.cleanup()
+
+        let fresh = target.launch()
+        let restored = try SampleLibrary(store: fresh, opened: await fresh.restore(file, words: words, newPattern: replacement))
+        #expect(restored.catalog == expected)
+        #expect(restored.folders["Trip (2)/Day/Empty"] == [stillID])
+        #expect(restored.favorites == [stillID])
+        let review = ExportSession()
+        review.review([stillID], originals: [:], media: restored.media, hide: true) { restored.isUnlocked }
+        #expect(review.files.map(\.id) == [stillID, motionID])
+        #expect(review.files.map(\.filename) == ["Item-\(stillID).png", "Item-\(motionID).mov"])
+        let exported = try await OriginalExport.prepare(review.files, library: restored)
+        defer { exported.discard() }
+        #expect(try Data(contentsOf: exported.urls[0]) == png)
+        #expect(try Data(contentsOf: exported.urls[1]) == motion)
+    }
+
+    @Test @MainActor func invalidHierarchyAndOversizedPairsLeaveVaultIntact() async throws {
+        defer { source.cleanup() }
+        let store = source.launch()
+        let initial = LibraryCatalog(folders: ["Old": []])
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
+        let library = try SampleLibrary(store: store, opened: opened)
+        let stage = try MediaStaging()
+        let still = try stage.copy(.legacy(Data([1])), metadata: .init(name: "s.jpg", typeIdentifier: "public.jpeg"))
+        let video = try stage.copy(.legacy(Data([2])), metadata: .init(name: "v.mov", typeIdentifier: "com.apple.quicktime-movie"))
+        let pair = try still.paired(with: video)
+        let before = try source.files()
+        let bad = FolderImport(paths: ["Day", "Day/Missing/Child"], files: [still], parents: ["Day"])
+        await #expect(throws: StoreError.corrupt) { try await library.importFolder(bad, to: "Old") }
+        let oversized = Array(repeating: pair, count: LibraryCatalog.itemLimit / 2 + 1)
+        await #expect(throws: StoreError.tooLarge) { try await library.importMedia(oversized, to: "Old") }
+        #expect(try source.files() == before)
+        #expect(library.catalog == initial)
+        let empty = FolderImport(paths: ["Empty"], files: [], parents: [])
+        try await library.importFolder(empty, to: "Old")
+        #expect(library.catalog.children(of: "Old") == ["Old/Empty"])
+        let marked = "Trip/A/\u{0301}Leaf"
+        try await library.importFolder(FolderImport(paths: ["Trip", "Trip/A", marked], files: [], parents: []), to: nil)
+        #expect(library.catalog.children(of: "Trip/A") == [marked])
+    }
+
+    @Test @MainActor func oldLocalFoldersRemainReadableAboveBackupLimits() async throws {
+        defer { source.cleanup() }
+        var folders = Dictionary(uniqueKeysWithValues: (0...256).map { ("Record \($0)", [Int]()) })
+        folders[String(repeating: "z", count: 1025)] = []
+        let catalog = LibraryCatalog(folders: folders)
+        let data = try PropertyListEncoder().encode(catalog)
+        let store = source.launch()
+        _ = try await store.create(pattern: pattern, words: words, catalog: data)
+        store.lock()
+        let library = try SampleLibrary(store: store, opened: await store.unlock(pattern: pattern))
+        #expect(library.catalog == catalog)
+        #expect(throws: BackupError.tooLarge) { try BackupContents.portableCatalog(data, resources: []) }
+    }
+
+    @Test func rejectsMissingSharedOrVisibleMotionAndBrokenFolderLinks() throws {
+        var catalog = LibraryCatalog(samples: [13], media: [
+            13: .init(name: "still.jpg", typeIdentifier: "public.jpeg", motionID: 14),
+            14: .init(name: "motion.mov", typeIdentifier: "com.apple.quicktime-movie")
+        ])
+        try catalog.validate(resourceIDs: [13, 14])
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resourceIDs: [13]) }
+        catalog.samples.append(14)
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resourceIDs: [13, 14]) }
+        catalog.samples = [13, 15]
+        let copy = catalog.media?[13]
+        catalog.media?[15] = copy
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resourceIDs: [13, 14, 15]) }
+        catalog = LibraryCatalog(folders: ["A": [], "B": []], folderParents: ["A": "B", "B": "A"])
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resourceIDs: []) }
+    }
+
+    #if VAULT_LARGE_MEDIA_TESTS
+    // Opt in on an unlocked test device with 8 GiB free. Cross the signed 32-bit file boundary.
+    @Test @MainActor func largeOfflineRoundTrip() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let scratch = try TransferFolder()
+        let free = try scratch.url.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        try #require((free ?? 0) >= 8 << 30)
+        let file = scratch.url.appending(path: "Large.bin")
+        let size = (2 << 30) + 37
+        let chunk = StreamResource.chunkSize
+        func block(_ offset: Int) -> Data {
+            var bytes = Data(repeating: UInt8(truncatingIfNeeded: offset / chunk), count: min(chunk, size - offset))
+            withUnsafeBytes(of: offset.bigEndian) { bytes.replaceSubrange(0..<$0.count, with: $0) }
+            return bytes
+        }
+        try Data().write(to: file, options: [.completeFileProtection, .withoutOverwriting])
+        let output = try FileHandle(forWritingTo: file)
+        defer { try? output.close() }
+        for offset in stride(from: 0, to: size, by: chunk) {
+            try Task.checkCancellation()
+            try autoreleasepool { try output.write(contentsOf: block(offset)) }
+        }
+        try output.close()
+        let store = source.launch()
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(LibraryCatalog()))
+        let library = try SampleLibrary(store: store, opened: opened)
+        do {
+            let staged = try await MediaSelection.files([file]).prepare(limit: 1)
+            try await library.importMedia(staged, to: nil)
+        }
+        try FileManager.default.removeItem(at: file)
+        let archive = try await library.makeBackup(words: words)
+        store.lock()
+        library.clear()
+        source.cleanup()
+        let input = try await BackupFile.read(archive.url)
+        try FileManager.default.removeItem(at: archive.url)
+        try await input.verify(words: words)
+        let fresh = target.launch()
+        _ = try await fresh.restore(input, words: words, newPattern: replacement)
+        fresh.lock()
+        let relaunched = target.launch()
+        let restored = try SampleLibrary(store: relaunched, opened: await relaunched.unlock(pattern: replacement))
+        try #require(restored.lengths[13] == UInt64(size))
+        for offset in stride(from: 0, to: size, by: chunk) {
+            let bytes = try await restored.read(13, range: UInt64(offset)..<UInt64(min(offset + chunk, size)))
+            guard bytes == block(offset) else {
+                Issue.record("Restored bytes differ at offset \(offset)")
+                return
+            }
+        }
+    }
+    #endif
+
     @Test @MainActor func missingEmptyFilePreventsBackupAndPlaintextExport() async throws {
         defer { source.cleanup() }
         let input = try TransferFolder()

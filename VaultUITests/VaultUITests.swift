@@ -117,6 +117,62 @@ final class VaultUITests: XCTestCase {
         tap("backup.files")
     }
 
+    #if targetEnvironment(simulator)
+    func testCancelPrivateCameraThenImport() {
+        beginSetup()
+        openFirstImport()
+        tap("import.camera")
+        XCTAssertTrue(app.buttons["Take photo"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Record video"].exists)
+        tap("Cancel")
+        #if VAULT_CAMERA_DENIED
+        // Run on a disposable simulator after denying camera access to Vault.
+        tap("import.camera")
+        tap("Take photo")
+        XCTAssertTrue(app.alerts["Import couldn’t finish"].waitForExistence(timeout: 12))
+        tap("OK")
+        #endif
+        tap("import.photos")
+        tap("import.review")
+        finishFirstImport()
+    }
+    #endif
+
+    #if VAULT_FOLDER_REHEARSAL && targetEnvironment(simulator)
+    // Seed local Files with Trip/Bars.mp4, Trip/Day/Coast.png and Trip/Day/Empty.
+    func testImportLocalFolder() {
+        beginSetup()
+        openFirstImport()
+        tap("import.folder")
+        let trip = app.cells.matching(NSPredicate(format: "label BEGINSWITH 'Trip'")).firstMatch
+        if !trip.waitForExistence(timeout: 6) {
+            let browse = app.buttons["Browse"].firstMatch
+            if browse.exists { browse.tap() }
+            let phone = app.staticTexts["On My iPhone"].firstMatch
+            if !trip.waitForExistence(timeout: 4), phone.waitForExistence(timeout: 15) { phone.tap() }
+        }
+        XCTAssertTrue(trip.waitForExistence(timeout: 30))
+        trip.tap()
+        let open = app.navigationBars.buttons["Open"].firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        expectText("2 items from a folder")
+        tap("import.commit")
+        tap("import.viewFiles")
+        let root = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trip'")).firstMatch
+        XCTAssertTrue(root.waitForExistence(timeout: 15))
+        root.tap()
+        let day = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Day'")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10))
+        day.tap()
+        XCTAssertTrue(app.buttons["Coast.png"].waitForExistence(timeout: 10))
+        let empty = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Empty'")).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 10))
+        empty.tap()
+        expectText("No files yet. Select items in Files and choose Move to folder.")
+    }
+    #endif
+
     #if VAULT_MEDIA_REHEARSAL && targetEnvironment(simulator)
     // A disposable simulator seeded with the two synthetic test assets as the newest items.
     func testImportPhotoAndVideo() {
@@ -147,7 +203,16 @@ final class VaultUITests: XCTestCase {
         tap("export.commit")
         let save = app.navigationBars.buttons["Save"].firstMatch
         XCTAssertTrue(save.waitForExistence(timeout: 60))
-        XCTAssertTrue(app.staticTexts["On My iPhone"].firstMatch.waitForExistence(timeout: 8))
+        // The folder rehearsal can leave the Files picker one level inside Trip.
+        let local = app.staticTexts["On My iPhone"].firstMatch
+        if !local.waitForExistence(timeout: 3) {
+            let back = app.navigationBars.buttons["BackButton"].firstMatch
+            if back.waitForExistence(timeout: 4) { back.tap() }
+        }
+        guard local.waitForExistence(timeout: 8) else {
+            XCTFail("The picker must be in On My iPhone before exporting.")
+            return
+        }
         save.tap()
         expectText("export complete.")
         tap("export.done")

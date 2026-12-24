@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 extension MediaMetadata {
     var kind: String {
-        let category = isImage ? "Photo" : isVideo ? "Video" : "File"
+        let category = motionID != nil ? "Live Photo" : isImage ? "Photo" : isVideo ? "Video" : "File"
         guard let format = UTType(typeIdentifier)?.preferredFilenameExtension else { return category }
         return "\(category) · \(format.uppercased())"
     }
@@ -19,6 +19,7 @@ struct MediaPreview: View {
     var compact = false
     @State private var image: CGImage?
     @State private var unavailable = false
+    @State private var motionFailed = false
     @State private var movie: MoviePlayback?
     @State private var playing = false
     @Environment(\.scenePhase) private var phase
@@ -31,6 +32,11 @@ struct MediaPreview: View {
                 if let length = library.lengths[id], library.isUnlocked {
                     if let movie, viewing {
                         MoviePlayer(player: movie.player, playing: playing)
+                            .onReceive(NotificationCenter.default.publisher(
+                                for: AVPlayerItem.didPlayToEndTimeNotification, object: movie.item
+                            ).receive(on: DispatchQueue.main)) { _ in
+                                if media?.motionID != nil { stopPlayback() }
+                            }
                             .onReceive(movie.player.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main)) {
                                 playing = $0 == .playing
                             }
@@ -39,7 +45,7 @@ struct MediaPreview: View {
                             }
                             .onReceive(NotificationCenter.default.publisher(
                                 for: AVPlayerItem.failedToPlayToEndTimeNotification, object: movie.item
-                            )) { _ in failed() }
+                            ).receive(on: DispatchQueue.main)) { _ in failed() }
                     } else if let image {
                         Image(decorative: image, scale: 1).resizable()
                             .aspectRatio(contentMode: viewing ? .fit : .fill)
@@ -48,6 +54,29 @@ struct MediaPreview: View {
                         details(length: length)
                     } else {
                         ProgressView()
+                    }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let motion = media?.motionID, movie == nil, !compact {
+                    if viewing {
+                        Button {
+                            guard let length = library.lengths[motion], let type = library.media[motion]?.movieType,
+                                  phase == .active, library.isUnlocked else { motionFailed = true; return }
+                            movie = MoviePlayback(library: library, id: motion, length: length, type: type)
+                            movie?.player.play()
+                        } label: {
+                            Label(motionFailed ? "Motion unavailable" : "Play Live Photo", systemImage: "livephoto")
+                                .font(.dm(13, .medium)).foregroundStyle(.white)
+                                .padding(12).background(.black.opacity(0.7), in: Capsule())
+                        }
+                        .accessibilityIdentifier("viewer.live")
+                        .disabled(motionFailed)
+                        .padding(8)
+                    } else {
+                        Image(systemName: "livephoto").foregroundStyle(.white)
+                            .padding(5).background(.black.opacity(0.55), in: Circle()).padding(5)
+                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -104,7 +133,7 @@ struct MediaPreview: View {
 
     private func failed() {
         stopPlayback()
-        unavailable = true
+        if media?.motionID != nil { motionFailed = true } else { unavailable = true }
     }
 
     private func stopPlayback() {
@@ -117,6 +146,7 @@ struct MediaPreview: View {
         stopPlayback()
         image = nil
         unavailable = false
+        motionFailed = false
     }
 }
 

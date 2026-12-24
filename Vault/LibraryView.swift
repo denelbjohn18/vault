@@ -97,6 +97,7 @@ struct LibraryView: View {
             }
         }
         let days = [("Today", 10...12), ("Sat, 12 July", 1...3), ("Fri, 11 July", 4...6), ("Thu, 10 July", 7...9)]
+        let children = folder.map { library.catalog.children(of: $0) } ?? []
         let imported = visible.filter { library.media[$0] != nil }
         let groups = [("Imported", imported)] + days.map { title, range in (title, visible.filter(range.contains)) }
         let ordered = groups.flatMap { $0.1 }
@@ -118,6 +119,10 @@ struct LibraryView: View {
             heading(folder ?? "your files.", subtitle: "Only in this vault.")
             chips(["All", "Photos", "Videos", "Favorites", "Other"], active: filter) { filter = $0 }
                 .padding(.bottom, 6)
+            if !children.isEmpty {
+                folderGrid(children, moving: false, parent: folder)
+                    .padding(.bottom, 12)
+            }
             ForEach(groups, id: \.0) { title, ids in
                 if !ids.isEmpty {
                     Text(title)
@@ -127,7 +132,7 @@ struct LibraryView: View {
                     grid(ids, scope: ordered)
                 }
             }
-            if ordered.isEmpty {
+            if ordered.isEmpty && children.isEmpty {
                 VStack(spacing: 12) {
                     Illustration(name: "file-search")
                     if filter != "All" {
@@ -280,38 +285,45 @@ struct LibraryView: View {
                 Text("Tap the folder button above to create your first folder.")
                     .font(.dm(14)).foregroundStyle(Color.secondaryInk)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 11) {
-                ForEach(folders.keys.sorted(), id: \.self) { title in
-                    let files = contents(of: title)
-                    Button {
-                        if moving {
-                            var updated = folders.mapValues { $0.filter { !selection.contains($0) } }
-                            updated[title, default: []] += samples.filter(selection.contains)
-                            assert(selection.isSubset(of: Set(updated[title] ?? [])))
-                            Task {
-                                if await library.change({ $0.folders = updated }) { cover = nil }
-                            }
-                        } else {
-                            filter = "All"
-                            open(.folder(title))
+            folderGrid(moving ? folders.keys.sorted() : library.catalog.children(of: nil), moving: moving)
+        }
+    }
+
+    private func folderGrid(_ names: [String], moving: Bool, parent: String? = nil) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 11) {
+            ForEach(names, id: \.self) { title in
+                let files = contents(of: title)
+                let count = library.catalog.children(of: title).count
+                let label = parent.map { String(decoding: title.utf8.dropFirst($0.utf8.count + 1), as: UTF8.self) } ?? title
+                Button {
+                    if moving {
+                        var updated = folders.mapValues { $0.filter { !selection.contains($0) } }
+                        updated[title, default: []] += samples.filter(selection.contains)
+                        assert(selection.isSubset(of: Set(updated[title] ?? [])))
+                        Task {
+                            if await library.change({ $0.folders = updated }) { cover = nil }
                         }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
-                                if let first = files.first {
-                                    MediaPreview(library: library, id: first, mode: .fill).id(first)
-                                } else {
-                                    Image("scene-file-search").resizable().scaledToFit()
-                                }
-                            }.clipped().accessibilityHidden(true)
-                            Text(title).font(.dm(15, .semibold)).lineLimit(2)
-                                .padding(.horizontal, 13).padding(.top, 8)
-                            Text(files.count == 1 ? "1 item" : "\(files.count) items")
-                                .font(.dm(12)).foregroundStyle(Color.secondaryInk)
-                                .padding(.horizontal, 13).padding(.top, 2).padding(.bottom, 13)
-                        }
-                        .background(.white).clipShape(.rect(cornerRadius: 19))
+                    } else {
+                        filter = "All"
+                        open(.folder(title))
                     }
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
+                            if let first = files.first {
+                                MediaPreview(library: library, id: first, mode: .fill).id(first)
+                            } else {
+                                Image("scene-file-search").resizable().scaledToFit()
+                            }
+                        }.clipped().accessibilityHidden(true)
+                        Text(label).font(.dm(15, .semibold)).lineLimit(2)
+                            .padding(.horizontal, 13).padding(.top, 8)
+                        Text((files.count == 1 ? "1 item" : "\(files.count) items") +
+                             (count == 0 ? "" : count == 1 ? " · 1 folder" : " · \(count) folders"))
+                            .font(.dm(12)).foregroundStyle(Color.secondaryInk)
+                            .padding(.horizontal, 13).padding(.top, 2).padding(.bottom, 13)
+                    }
+                    .background(.white).clipShape(.rect(cornerRadius: 19))
                 }
             }
         }
@@ -375,7 +387,8 @@ extension SampleLibrary {
 
     func displaySize(_ id: Int) -> String {
         guard let length = lengths[id] else { return "Unavailable" }
-        return ByteCountFormatter.string(fromByteCount: Int64(length), countStyle: .file)
+        let motion = media[id]?.motionID.flatMap { lengths[$0] } ?? 0
+        return ByteCountFormatter.string(fromByteCount: Int64(length + motion), countStyle: .file)
     }
 }
 

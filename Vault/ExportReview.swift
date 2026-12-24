@@ -91,9 +91,10 @@ final class ExportSession {
         }
     }
 
-    func review(_ ids: [Int], originals: [Int: Data], media: [Int: MediaMetadata] = [:], hide: Bool = false,
+    func review(_ selection: [Int], originals: [Int: Data], media: [Int: MediaMetadata] = [:], hide: Bool = false,
                 authorized: @escaping @MainActor () -> Bool = { true }) {
         clear()
+        let ids = selection.flatMap { id in media[id]?.motionID.map { [id, $0] } ?? [id] }
         var names = Set(ids.filter { $0 <= 12 }.map { "sample-\($0).png" })
         let items = ids.compactMap { id -> ExportItem? in
             guard id > 12 else { return ExportItem(id: id, data: originals[id], authorized: authorized) }
@@ -203,7 +204,7 @@ struct ExportReview: View {
 
     @ViewBuilder private var review: some View {
         PageTitle(text: "review export.", face: "focused")
-        Text(ids.count == 1 ? "1 original" : "\(ids.count) originals")
+        Text(session.files.count == 1 ? "1 original" : "\(session.files.count) originals")
             .foregroundStyle(Color.secondaryInk)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
         VStack(spacing: 2) {
@@ -227,6 +228,9 @@ struct ExportReview: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("What leaves Vault").font(.dm(17, .semibold))
             Text("The names above are suggestions for Files. Each copy keeps the original bytes and all embedded metadata.")
+            if session.files.count > ids.count {
+                Text("Each Live Photo exports as two files, a still image and a video that may include sound.")
+            }
             if session.includesMedia {
                 Text("Imported originals may include GPS location, camera details and other private metadata.")
             } else {

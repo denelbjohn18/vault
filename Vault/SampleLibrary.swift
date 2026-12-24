@@ -12,15 +12,41 @@ struct LibraryCatalog: Codable, Equatable {
     var backupPreview = false
     var media: [Int: MediaMetadata]?  // Absent from existing sample catalogs.
 
+    // Old folder titles may contain slashes. Only explicit parent links create a hierarchy.
+    var folderParents: [String: String]?
+
+    func children(of parent: String?) -> [String] {
+        folders.keys.filter { folderParents?[$0] == parent }.sorted()
+    }
+
+    // A combining mark can join a slash into a single Swift Character.
+    static func parentPath(_ path: String) -> String? {
+        let scalars = path.unicodeScalars
+        guard let slash = scalars.lastIndex(of: "/") else { return nil }
+        return String(scalars[..<slash])
+    }
+
     func validate(resourceIDs: Set<Int>) throws {
         let ids = Set(samples)
         let imported = media ?? [:]
-        guard samples.count <= Self.itemLimit, imported.count <= Self.itemLimit
+        guard resourceIDs.count <= Self.itemLimit, samples.count <= Self.itemLimit, imported.count <= Self.itemLimit
         else { throw StoreError.tooLarge }
+        for (child, parent) in folderParents ?? [:] {
+            guard folders[child] != nil, folders[parent] != nil, Self.parentPath(child) == parent,
+                  child.unicodeScalars.last != "/"
+            else { throw StoreError.corrupt }
+        }
+        var motions = Set<Int>()
+        for (still, info) in imported {
+            guard let motion = info.motionID else { continue }
+            guard ids.contains(still), info.isImage, !ids.contains(motion),
+                  imported[motion]?.isVideo == true, motions.insert(motion).inserted
+            else { throw StoreError.corrupt }
+        }
         let filed = folders.values.flatMap { $0 }
-        guard ids.count == samples.count, ids == resourceIDs,
-              ids.allSatisfy({ (1...Self.itemLimit + 12).contains($0) }),
-              Set(imported.keys) == ids.filter({ $0 > 12 }), imported.values.allSatisfy(\.valid),
+        guard ids.count == samples.count, ids.union(motions) == resourceIDs,
+              resourceIDs.allSatisfy({ (1...Self.itemLimit + 12).contains($0) }),
+              Set(imported.keys) == resourceIDs.filter({ $0 > 12 }), imported.values.allSatisfy(\.valid),
               favorites.isSubset(of: ids), Set(filed).isSubset(of: ids),
               Set(filed).count == filed.count, !folders.keys.contains("")
         else { throw StoreError.corrupt }
@@ -98,19 +124,52 @@ final class SampleLibrary {
 
     func importMedia(_ sources: [MediaSource], to folder: String?) async throws {
         guard !sources.isEmpty, folder.map({ folders[$0] != nil }) ?? true else { throw StoreError.corrupt }
-        guard samples.count + sources.count <= LibraryCatalog.itemLimit else { throw StoreError.tooLarge }
+        try await save(sources, in: Array(repeating: folder, count: sources.count), catalog: catalog)
+    }
+
+    func importFolder(_ tree: FolderImport, to folder: String?) async throws {
+        let paths = try tree.destinations(in: Set(folders.keys), under: folder)
+        var next = catalog
+        var parents = catalog.folderParents ?? [:]
+        for path in tree.paths {
+            guard let key = paths[path] else { throw StoreError.corrupt }
+            next.folders[key] = []
+            if let parentPath = LibraryCatalog.parentPath(path) {
+                guard let parent = paths[parentPath] else { throw StoreError.corrupt }
+                parents[key] = parent
+            } else if let folder {
+                parents[key] = folder
+            }
+        }
+        if !parents.isEmpty { next.folderParents = parents }
+        let destinations = tree.parents.compactMap { paths[$0] }
+        guard destinations.count == tree.files.count else { throw StoreError.corrupt }
+        try await save(tree.files, in: destinations, catalog: next)
+    }
+
+    private func save(_ sources: [MediaSource], in destinations: [String?], catalog: LibraryCatalog) async throws {
+        guard lengths.count + sources.count + sources.compactMap(\.motion).count <= LibraryCatalog.itemLimit
+        else { throw StoreError.tooLarge }
         var next = catalog
         var metadata = media
         var staged: [Int: MediaSource] = [:]
         var id = 13
-        for source in sources {
+        func stage(_ source: MediaSource) -> Int {
             while metadata[id] != nil { id += 1 }
             metadata[id] = source.metadata
             staged[id] = source
-            next.samples.append(id)
-            if let folder { next.folders[folder]?.append(id) }
+            return id
         }
-        next.media = metadata
+        for (source, folder) in zip(sources, destinations) {
+            let primary = stage(source)
+            if let motion = source.motion {
+                let video = stage(motion)
+                metadata[primary]?.motionID = video
+            }
+            next.samples.append(primary)
+            if let folder { next.folders[folder]?.append(primary) }
+        }
+        if !metadata.isEmpty { next.media = metadata }
         try await commit(next, staged: staged)
     }
 
@@ -138,5 +197,30 @@ final class SampleLibrary {
         guard store.isCurrent(handle) else { throw StoreError.locked }
         lengths = saved
         catalog = next
+    }
+}
+
+extension FolderImport {
+    // Resolve the whole tree before review. A repeated import gets a separate root.
+    func destinations(in existing: Set<String>, under parent: String?) throws -> [String: String] {
+        guard let root = paths.first, !root.isEmpty, !root.unicodeScalars.contains("/"),
+              parent.map(existing.contains) ?? true, parents.count == files.count,
+              Set(paths).count == paths.count,
+              paths.dropFirst().allSatisfy({ $0.utf8.starts(with: (root + "/").utf8) }) else { throw StoreError.corrupt }
+        guard existing.count + paths.count <= LibraryCatalog.folderLimit else { throw StoreError.tooLarge }
+        let taken = Set(existing.map { $0.lowercased() })
+        let prefix = parent.map { $0 + "/" } ?? ""
+        for number in 1...(existing.count + 1) {
+            let base = prefix + root + (number == 1 ? "" : " (\(number))")
+            var result: [String: String] = [:]
+            for path in paths {
+                let key = base + path.dropFirst(root.count)
+                guard key.utf8.count <= LibraryCatalog.folderNameLimit else { throw StoreError.tooLarge }
+                if taken.contains(key.lowercased()) { break }
+                result[path] = key
+            }
+            if result.count == paths.count { return result }
+        }
+        throw StoreError.corrupt
     }
 }

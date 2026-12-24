@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct MediaMetadata: Codable, Equatable, Sendable {
     let name: String
     let typeIdentifier: String
+    var motionID: Int?
 
     var isImage: Bool { UTType(typeIdentifier)?.conforms(to: .image) == true }
     var isVideo: Bool { UTType(typeIdentifier)?.conforms(to: .movie) == true }
@@ -47,7 +48,8 @@ final class TransferFolder: Sendable {
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
-struct MediaSource: Sendable {
+final class MediaSource: Sendable {
+    let motion: MediaSource?
     private let folder: TransferFolder
     private let owner: UUID
     private let object: StreamResource
@@ -56,17 +58,32 @@ struct MediaSource: Sendable {
     var typeIdentifier: String { metadata.typeIdentifier }
     var length: UInt64 { object.length }
 
-    fileprivate init(folder: TransferFolder, metadata: MediaMetadata, file: FileHandle,
+    fileprivate init(folder: TransferFolder, metadata: MediaMetadata, input: ResourceInput,
                      check: @Sendable () throws -> Void) throws {
+        motion = nil
         self.folder = folder
         self.metadata = metadata
         let owner = UUID()
         self.owner = owner
-        object = try StreamResource(vault: owner, id: 0, source: .file(file), destination: { revision in
+        object = try StreamResource(vault: owner, id: 0, source: input, destination: { revision in
             let target = folder.url.appending(path: revision.uuidString)
             try Data().write(to: target, options: [.completeFileProtection, .withoutOverwriting])
             return target
         }, check: check)
+    }
+
+    private init(still: MediaSource, motion: MediaSource) {
+        folder = still.folder
+        owner = still.owner
+        object = still.object
+        metadata = still.metadata
+        self.motion = motion
+    }
+
+    func paired(with video: MediaSource) throws -> MediaSource {
+        guard motion == nil, video.motion == nil, metadata.isImage, video.metadata.isVideo,
+              length > 0, video.length > 0 else { throw StoreError.corrupt }
+        return MediaSource(still: self, motion: video)
     }
 
     func read(offset: UInt64, count: Int) throws -> Data {
@@ -118,9 +135,20 @@ final class MediaStaging: Sendable {
             filename = (filename as NSString).deletingPathExtension + "." + suffix
         }
         let metadata = MediaMetadata(name: filename, typeIdentifier: type.identifier)
-        guard metadata.valid else { throw StoreError.unavailable }
-        let file = try FileHandle(forReadingFrom: url)
+        let descriptor = url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return Int32(-1) }
+            return open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        }
+        guard descriptor >= 0 else { throw StoreError.unavailable }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? file.close() }
-        return try MediaSource(folder: folder, metadata: metadata, file: file, check: check)
+        return try copy(.file(file), metadata: metadata, check: check)
+    }
+
+    func copy(_ input: ResourceInput, metadata: MediaMetadata,
+              check: @Sendable () throws -> Void = { try Task.checkCancellation() }) throws -> MediaSource {
+        guard metadata.valid, metadata.motionID == nil else { throw StoreError.unavailable }
+        try check()
+        return try MediaSource(folder: folder, metadata: metadata, input: input, check: check)
     }
 }

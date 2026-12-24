@@ -23,7 +23,7 @@ struct SettingsView: View {
                 row("hard-drives", "Vault storage") {
                     let total = library.lengths.values.reduce(0, +)
                     let size = ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
-                    message = "\(library.samples.count) of \(LibraryCatalog.itemLimit) items · \(size) of originals on this device."
+                    message = "\(library.lengths.count) of \(LibraryCatalog.itemLimit) files · \(size) of originals on this device."
                 }
                 row("users", "Shared files") { message = "Sharing is unavailable in this build." }
                 row("key", "Recovery words") {

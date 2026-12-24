@@ -1,3 +1,4 @@
+import Photos
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -41,7 +42,8 @@ enum MediaSelection {
         switch self {
         case .photos(let providers):
             guard !providers.isEmpty else { return [] }
-            guard providers.count <= limit else { throw StoreError.tooLarge }
+            guard providers.count <= limit, providers.filter({ Self.isLive($0) }).count <= limit - providers.count
+            else { throw StoreError.tooLarge }
             let staging = try MediaStaging()
             var sources = [MediaSource]()
             for provider in providers {
@@ -68,10 +70,17 @@ enum MediaSelection {
         return sources
     }
 
+    @MainActor private static func isLive(_ provider: NSItemProvider) -> Bool {
+        provider.canLoadObject(ofClass: PHLivePhoto.self) ||
+            provider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier)
+    }
+
     @MainActor private static func load(_ provider: NSItemProvider, into staging: MediaStaging) async throws -> MediaSource {
-        let live = provider.hasItemConformingToTypeIdentifier(UTType.livePhoto.identifier)
+        if isLive(provider) {
+            return try await LivePhotoImport.load(provider, into: staging)
+        }
         let types = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
-        let movie = live ? nil : types.first { $0.conforms(to: .movie) }
+        let movie = types.first { $0.conforms(to: .movie) }
         let image = types.first { !$0.conforms(to: .livePhoto) && $0.conforms(to: .image) }
         guard let type = (movie ?? image)?.identifier else { throw StoreError.unavailable }
         let name = provider.suggestedName
