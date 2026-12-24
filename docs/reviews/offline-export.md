@@ -1,5 +1,7 @@
 # Offline export of synthetic originals
 
+This page covers an earlier sample-only milestone. See the [Phase 5 implementation and test guide](media-imports.md) for selected Photos and Files imports, original export and streaming backups.
+
 The [iPhone handoff](../design/vault-ui/flows.md#f13--create-a-shared-link) uses Share for link setup. The [native app](../../Vault/LibraryView.swift) keeps the entry points on screens 16 and 19 and opens a [local export review](../../Vault/ExportReview.swift). This is a proposed addition to the handoff. V037 and V074 still have open requirements.
 
 ## What the owner sees

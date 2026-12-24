@@ -1,0 +1,74 @@
+# Phase 5 · Offline media imports and streaming backups
+
+**Development preview. Use disposable files.** Keep the source originals. Real-device testing, independent human review and privacy disclosures for this build are still outstanding. The published sample-preview terms and privacy drafts describe an earlier build.
+
+## Try the import
+
+1. Run the Vault scheme in an iPhone or iPad simulator. Create a practice vault and keep its nine words separately. Open **Add your first items** or the plus button.
+2. Choose **Photos and videos** for an ordered selection from the system Photos picker, **Files** for individual files or **Bundled samples** for the earlier practice flow. For offline use, choose items already on the device. Photos or a Files provider may retrieve cloud-only items independently.
+3. Check the names, sizes and destination folder. Confirm the batch. Canceling review drops the staged selection. Vault never requests source deletion.
+4. Look under **Imported**. Try the Photos, Videos and Other filters, search, folders and favorites. Open an MP4 or MOV and tap **Play video**. Lock, reopen and check the same items.
+5. **Share → Export to Files** saves unencrypted originals. This can expose names, location and other metadata. The review shows the proposed names. Hidden names and collisions get neutral alternatives. Compare the exported bytes with the inputs using `cmp`. Keep the source until you have checked every item.
+6. For an encrypted copy, use **Settings → Backup & restore → Save encrypted file**. Choose **On My iPhone**, **On My iPad** or an external drive. Test the file on a fresh installation with **Restore a backup**, the nine words and a new pattern. Verify every original, folder and favorite. Keep a separate off-device copy.
+
+The app has no network client, cloud account, sync, telemetry or paid library. The system pickers and destinations run under their own rules. Apple documents [Photos picker selection](https://developer.apple.com/documentation/photokit/selecting-photos-and-videos-in-ios), [temporary file representations](https://developer.apple.com/documentation/foundation/nsitemprovider/loadfilerepresentation%28fortypeidentifier%3Acompletionhandler%3A%29) and [canceling file coordination](https://developer.apple.com/documentation/foundation/nsfilecoordinator/cancel%28%29).
+
+## What happens to the bytes
+
+| Step | Behavior |
+| --- | --- |
+| Selection | [MediaPicker](../../Vault/MediaPicker.swift) asks for the current representation. Prefer a movie over a static preview for ordinary video. Live Photos import as stills. The picker can deliver an edited or converted representation. Exact export means the bytes delivered to Vault. |
+| Review | [MediaSource](../../Vault/MediaSource.swift) reads Photos’ temporary file during the callback. Files reads are coordinated and security scoped. Only regular files are accepted. Vault immediately encrypts the selection into protected temporary files with random names and transient keys. The full batch must pass before review. |
+| Import | [OfflineStore](../../Vault/OfflineStore.swift) reads verified chunks, stages fresh encrypted objects and publishes the encrypted catalog once. Source files stay in place. A completed commit can survive a late cancellation. The existing restart reconciliation covers incomplete objects. |
+| Viewing | [MediaViewer](../../Vault/MediaViewer.swift) serializes image decoding. Static previews cover the first frame of JPEG, PNG, HEIC, HEIF, GIF, WebP and TIFF where supported. Limits are 50 megapixels, 8 MiB for grid previews and 24 MiB in the viewer. The output is bounded to 320 or 2,048 pixels. AVFoundation requests authenticated byte ranges for compatible MP4 and MOV. Other files have details and original export. |
+| Explicit original export | [OriginalExport](../../Vault/OriginalExport.swift) creates temporary plaintext copies only after confirmation for selections containing real media. It uses complete file protection and checks session access between chunks. Cancellation or completion discards its working directory. Startup clears leftover transfer directories. A completed handoff to Files cannot be recalled. |
+
+Allow free space for both the staged selection and the final vault. Backup and restore also need a working copy. The local limits are 128 items per vault including practice files and 256 GiB per resource. These are format ceilings. Device capacity and performance are separate limits. New folders are limited to 256 with names up to 1,024 UTF-8 bytes. Older vaults outside these folder limits remain readable but cannot be archived by this build.
+
+## Portable archive format 2
+
+New files keep the `.vaultbackup` extension. [BackupFile](../../Vault/BackupFile.swift) accepts both this format and the [Phase 4 sample archive](portable-backups.md). Older builds cannot read the new format. The archive version is independent of the product roadmap.
+
+- [StreamingBackup](../../Vault/StreamingBackup.swift) writes a canonical 36-byte identifier, a four-byte format marker, a random 32-byte recovery salt and a sealed 40-byte envelope with the content key and sealed manifest size. It uses the existing nine-word derivation and [VaultCrypto](../../Vault/VaultCrypto.swift) authenticated encryption routines.
+- The encrypted manifest holds the sorted resource IDs, lengths and catalog. The catalog includes names, type identifiers, order, folder membership and favorites. Its encoded limit is 16 MiB. Media bytes are processed in 1 MiB chunks with 60 bytes of overhead per chunk. The context includes the authenticated manifest binding, item, length and chunk position. Empty files have manifest entries without data chunks.
+- Names, IDs of individual originals and the catalog are encrypted. The external filename, archive ID, format, timestamps and total size are observable. Unlike the padded sample archive, size grows with the originals. There is no newest-copy guarantee.
+- Saving checks the active vault’s own words, streams the data and reopens and authenticates every chunk before offering the file to Files. Selection on restore creates a protected local copy of the encrypted archive. Verification checks all resources before pattern selection. Installation reads the authenticated chunks again, encrypts them under fresh local keys and publishes a separate slot after checking both credentials. Existing vaults are never replaced to resolve a conflict.
+
+## Verification and release limits
+
+The [picker tests](../../VaultTests/MediaPickerTests.swift) cover order, callback lifetime, mixed representations, cancellation, unsupported selections and invalid names. The [stream tests](../../VaultTests/StreamingBackupTests.swift) cover a 24 MiB plus 37 byte input, random chunk access, truncation, altered data, incorrect credentials and interrupted writes. [Integration tests](../../VaultTests/BackupRestoreTests.swift) combine the import path, fresh install, cross-chunk reads, duplicate names, zero-length files, original export, and the older reader. They also exercise failures on either side of publication with an existing vault.
+
+A separate GPT-6.3 code review identified provider cancellation, representation choice, folder limits, temporary export cleanup and validation of missing empty files. The implementation now addresses those cases. A human audit and device validation remain open.
+
+### Local validation on Xcode 27.3
+
+| Environment | Observed result |
+| --- | --- |
+| iPhone 17e and 11-inch iPad Pro simulators, OS 27.2 | Each passed 58 hosted tests and five standard UI tests during implementation. |
+| Disposable iPhone 17 Pro simulator, iOS 26.5 | A bundled PNG and a generated silent H.264 test clip went through the system Photos picker. Playback reached the playing state. Files export, reimport, lock and unlock passed. The exported MP4 matched its 1,351,436-byte source exactly. |
+| Fresh storage directory and Keychain service on the disposable simulator | The app saved a 2,728,619-byte format 2 archive to On My iPhone. The new store restored one photo and both video entries with the nine words and a new pattern. The restored movie played. No full original or source filename was present in cleartext in the inspected archive. |
+| Uninstall and reinstall, iOS 26.5 simulator | A second pass paused the test runner after export, removed only the test app, reinstalled it and checked that its app data container had changed. File selection, nine-word verification, new pattern, the three restored entries and playback passed again. This additional host step was separate from the checked-in test. |
+| Generic iOS device | An unsigned Release archive built with Swift warnings as errors. All twelve bundled PNGs matched the repository copies. The executable had no direct CloudKit linkage. This checks the build only. |
+
+During testing, a system picker dismissal reported cancellation even when a file was saved. The final UI uses one active SwiftUI file exporter for the selection and waits for its completion callback. A failed or interrupted handoff still requires checking the destination. The tests use replaceable input only.
+
+### Local rehearsal
+
+Press **⌘U** in Xcode for the regular tests. The optional UI test writes a copy **outside** the vault. Run it only on a disposable, English-language iPhone simulator with no accounts or personal data. Set `SIMULATOR_ID` to that simulator’s identifier. Seed the two newest items with a bundled PNG and an eight-second, silent H.264 test-pattern clip named `Bars.mp4`. Keep the local Files folder empty.
+
+```sh
+xcrun simctl addmedia "$SIMULATOR_ID" Vault/Originals/fixture-5.png /path/to/Bars.mp4
+xcodebuild -project Vault.xcodeproj -scheme Vault \
+  -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+  -parallel-testing-enabled NO \
+  -only-testing:VaultUITests/VaultUITests/testImportPhotoAndVideo \
+  OTHER_SWIFT_FLAGS='$(inherited) -DVAULT_MEDIA_REHEARSAL' test
+```
+
+Check that the player reaches the playing state. Compare the exported movie with the source before discarding the simulator. Logs and recordings may contain practice words. Never use a personal library or publish raw diagnostics.
+
+## Remaining Phase 5 work
+
+- Preserve paired Live Photo resources, add folder-tree intake and camera capture, and test additional media formats and previews.
+- Test larger libraries and multi-gigabyte media on a physical phone and tablet, including disk exhaustion, locked-device access, process termination, external-drive removal and a full restore on another device.
+- Test older OS versions, upgrades, real Files providers, accessibility and privacy under interruption. Review the existing sample-only privacy and legal drafts before any broader distribution.

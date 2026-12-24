@@ -1,5 +1,7 @@
 # Offline storage milestone
 
+This page covers an earlier sample-only milestone. See the [Phase 5 implementation and test guide](reviews/media-imports.md) for selected Photos and Files imports, original export and streaming backups.
+
 **Use bundled samples only.** The build saves local encrypted vaults across launches. The experimental format upgrades Phase 2 sample vaults when opened. A manual [encrypted Files backup](reviews/portable-backups.md) and its nine words can restore the samples to a fresh store. Keep a separate copy off the device. There are no automatic backups. Never reuse credentials from another app.
 
 ## Try recovery and export

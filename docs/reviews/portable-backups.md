@@ -1,5 +1,7 @@
 # Phase 4 · Portable encrypted backups
 
+This page covers an earlier sample-only milestone. See the [Phase 5 implementation and test guide](media-imports.md) for selected Photos and Files imports, original export and streaming backups.
+
 **Use the bundled samples only.** Version 1 can save one complete sample vault to a file and restore it without the original installation, an Apple account or a server. The file and the nine recovery words together grant access to that snapshot. Keep them separate. A copy kept only on the phone can be lost with the phone.
 
 This previews [V072 and the local verification step of V043](../backlog.md). The separate in-app practice restore in V071 is still planned.
