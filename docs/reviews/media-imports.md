@@ -5,9 +5,9 @@
 ## Try the import
 
 1. Run the Vault scheme on an iPhone, iPad or simulator. Create a practice vault and keep its nine words separately. Open **Add your first items** or the plus button.
-2. Choose **Photos and videos** for an ordered selection from the system Photos picker, **Files** for individual files, **Folder** for a tree or **Bundled samples** for practice. On hardware, **Private camera** lets you take a photo or record a video. For offline use, choose items already on the device. Photos or a Files provider may retrieve cloud-only items independently.
+2. Choose **Photos and videos** for an ordered selection from the system Photos picker, **Files** for individual files, **Folder** for a tree or **Bundled samples** for practice. On hardware, **Private camera** offers **Take photo**, **Record video** with sound and **Record without sound**. If the microphone is unavailable, choose silent recording explicitly. For video, review the encrypted draft, then tap **Use video**, **Retake** or **Cancel**. For offline use, choose items already on the device. Photos or a Files provider may retrieve cloud-only items independently.
 3. Check the names, sizes and destination folder. Confirm the batch. Canceling review drops the staged selection. Vault never requests source deletion.
-4. Look under **Imported**. Try the Photos, Videos and Other filters, search, folders and favorites. Open an MP4 or MOV and tap **Play video**. For paired items tap **Play Live Photo**. In **Folders**, open the imported root and check its subfolders. Lock, reopen and check the same items.
+4. Look under **Imported**. Try the Photos, Videos and Other filters, search, folders and favorites. Open an MP4 or MOV and tap **Play video**. For paired items, use the speaker button to mute or unmute before or during **Play Live Photo**. **No audio** means the paired video has no audio track. Muting leaves the original unchanged. In **Folders**, open the imported root and check its subfolders. Lock, reopen and check the same items.
 5. **Share → Export to Files** saves unencrypted originals. This can expose names, location and other metadata. The review shows the proposed names. Hidden names and collisions get neutral alternatives. Compare the exported bytes with the inputs using `cmp`. Keep the source until you have checked every item.
 6. For an encrypted copy, use **Settings → Backup & restore → Save encrypted file**. Choose **On My iPhone**, **On My iPad** or an external drive. Test the file on a fresh installation with **Restore a backup**, the nine words and a new pattern. Verify every original, folder and favorite. Keep a separate off-device copy.
 
@@ -19,7 +19,7 @@ The app has no network client, cloud account, sync, telemetry or paid library. T
 | --- | --- |
 | Selection | [MediaPicker](../../Vault/MediaPicker.swift) asks for the current representation. Prefer a movie over a static preview for ordinary video. The picker can deliver an edited or converted representation. Exact export means the bytes delivered to Vault. |
 | Live Photos | [LivePhotoImport](../../Vault/LivePhotoImport.swift) requests a PHLivePhoto from the selected provider. It uses one matched image and paired video, preferring the original pair. [PhotoKit resource downloads](https://developer.apple.com/documentation/photos/phassetresourcerequestoptions/isnetworkaccessallowed) are disabled. Each part is limited to 64 MiB and staged separately. Missing or ambiguous parts fail the selection. If the provider delivers only a regular image, Vault cannot infer motion. |
-| Camera | [CameraCapture](../../Vault/CameraCapture.swift) uses the native camera after you choose a mode. Photos become JPEG in memory. Video requires microphone permission. UIKit controls temporary recording before acceptance. Vault opens the accepted movie in its temporary directory, removes the path and encrypts from the open file. Canceling or locking before save discards the draft. There is no Photos-library write. |
+| Camera | [CameraCapture](../../Vault/CameraCapture.swift) converts stills to JPEG in memory. [MovieCamera](../../Vault/MovieCamera.swift) records a temporary movie with AVFoundation. Only the sound option requests and connects a microphone. Once recording finishes, Vault opens the file, removes its path and encrypts from the open file before review. Canceling, retaking or locking discards the draft. Vault does not write to Photos. See [recording limits and device checks](device-restore.md). |
 | Folder | [FolderImport](../../Vault/FolderImport.swift) takes a coordinated, scoped read of the selected directory. Hidden user files and empty folders are included. Finder metadata such as .DS_Store is skipped. Packages, links, detected cloud placeholders, changed entries or failures abort the whole import. Provider change detection is best effort. A repeated root receives a suffix such as “Trip (2)”. |
 | Review | [MediaSource](../../Vault/MediaSource.swift) reads Photos’ temporary file during the callback. Files reads are coordinated and security scoped. Only regular files are accepted. Vault immediately encrypts the selection into protected temporary files with random names and transient keys. The full batch must pass before review. |
 | Import | [OfflineStore](../../Vault/OfflineStore.swift) reads verified chunks, stages fresh encrypted objects and publishes the encrypted catalog once. Source files stay in place. A completed commit can survive a late cancellation. The existing restart reconciliation covers incomplete objects. |
@@ -97,9 +97,13 @@ xcodebuild -project Vault.xcodeproj -scheme Vault -configuration Debug \
   OTHER_SWIFT_FLAGS='$(inherited) -DVAULT_LARGE_MEDIA_TESTS' test
 ~~~
 
+## Phone and tablet restore
+
+The [offline round trip](device-restore.md) moved a backup from an iPad simulator to an iPhone 17 and a new backup back to the simulator. Both restores preserved every resource byte, the folder tree, a favorite and non-silent audio in a PhotoKit pair. This is separate from the earlier large-file and silent Live Photo runs.
+
 ## Remaining Phase 5 work
 
-- Check actual camera capture, retake, rotation, permission denial and cleanup after backgrounding on phone and tablet. Silent recording and interrupted recording recovery remain open.
-- Verify real edited Live Photos, audio, motion playback, third-party providers and additional formats. Paired export directly into Photos and still-only conversion are pending.
-- Extend large-library tests to another physical phone and a tablet, including disk exhaustion, locked-device access, process termination, external-drive removal and a full restore on another device.
+- Check the lenses, microphone prompts, sound, focus, torch, retake, rotation and interruption on physical devices. Interrupted recordings are discarded. Recovery of a complete, interrupted clip into an encrypted pending import is still open.
+- Verify real edited Live Photos, speaker output, third-party providers and additional formats. Paired export directly into Photos and still-only conversion are pending.
+- Extend large-library tests to a second physical device, including an iPad. Exercise disk exhaustion, locked-device access, process termination, external-drive removal and both directions of a Files restore between two physical devices.
 - Test older OS versions, upgrades, real Files providers, accessibility and privacy under interruption. Review the existing sample-only privacy and legal drafts before any broader distribution.

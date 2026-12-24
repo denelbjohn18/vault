@@ -167,7 +167,7 @@ struct SampleImportView: View {
             failure = cameraFailure
             cameraFailure = nil
         }) {
-            CameraCapture { result in
+            CameraCapture(isUnlocked: { library.isUnlocked }) { result in
                 guard request == .camera else { return }
                 request = nil
                 takingPhoto = false

@@ -42,6 +42,15 @@ struct CameraCaptureTests {
         #expect(requests == [.video, .audio])
     }
 
+    @Test func intentionallySilentVideoNeverAsksForMicrophone() async throws {
+        var requests = [AVMediaType]()
+        try await CameraMode.silentVideo.authorize(available: [UTType.movie.identifier]) {
+            requests.append($0)
+            return $0 == .video
+        }
+        #expect(requests == [.video])
+    }
+
     @Test func cancellationDuringCameraPromptSkipsMicrophone() async {
         var requests = [AVMediaType]()
         let task = Task {
@@ -60,7 +69,7 @@ struct CameraCaptureTests {
             UIColor.red.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 6, height: 6))
         }
-        let capture = try CameraRecording(mode: .photo, info: [.mediaType: UTType.image.identifier, .originalImage: image])
+        let capture = try CameraRecording(photo: [.mediaType: UTType.image.identifier, .originalImage: image])
         let source = try await capture.stage()
         #expect(source.typeIdentifier == UTType.jpeg.identifier)
         #expect(source.name.hasSuffix(".jpg"))
@@ -68,8 +77,30 @@ struct CameraCaptureTests {
         #expect(UIImage(data: bytes) != nil)
     }
 
+    @Test(.timeLimit(.minutes(1))) func recordingDelegateProtectsMovieAndRemovesInterruptedFile() async throws {
+        enum Event { case started, rejected, unexpected }
+        let (events, stream) = AsyncStream<Event>.makeStream()
+        defer { stream.finish() }
+        var iterator = events.makeAsyncIterator()
+        let delegate = try MovieDelegate { stream.yield(.started) } finished: { result in
+            if case .failure = result { stream.yield(.rejected) }
+            else { stream.yield(.unexpected) }
+        }
+        let output = AVCaptureMovieFileOutput()
+        try Data([1, 2]).write(to: delegate.url)
+        delegate.fileOutput(output, didStartRecordingTo: delegate.url, from: [])
+        try #require(await iterator.next() == .started)
+        #if !targetEnvironment(simulator)
+        let attributes = try FileManager.default.attributesOfItem(atPath: delegate.url.path)
+        #expect(attributes[.protectionKey] as? FileProtectionType == .complete)
+        #endif
+        delegate.fileOutput(output, didFinishRecordingTo: delegate.url, from: [], error: CameraError.failed)
+        #expect(await iterator.next() == .rejected)
+        #expect(!FileManager.default.fileExists(atPath: delegate.url.path))
+    }
+
     private func recording(_ url: URL) throws -> CameraRecording {
-        try CameraRecording(mode: .video, info: [.mediaType: UTType.movie.identifier, .mediaURL: url])
+        try CameraRecording(movie: url)
     }
 
     @Test func moviePathIsGoneBeforeEncryptionAndBytesSurviveStaging() async throws {

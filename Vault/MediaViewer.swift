@@ -20,6 +20,8 @@ struct MediaPreview: View {
     @State private var image: CGImage?
     @State private var unavailable = false
     @State private var motionFailed = false
+    @State private var soundAvailable: Bool?
+    @State private var muted = false
     @State private var movie: MoviePlayback?
     @State private var playing = false
     @Environment(\.scenePhase) private var phase
@@ -63,8 +65,10 @@ struct MediaPreview: View {
                         Button {
                             guard let length = library.lengths[motion], let type = library.media[motion]?.movieType,
                                   phase == .active, library.isUnlocked else { motionFailed = true; return }
-                            movie = MoviePlayback(library: library, id: motion, length: length, type: type)
-                            movie?.player.play()
+                            let playback = MoviePlayback(library: library, id: motion, length: length, type: type)
+                            playback.player.isMuted = muted
+                            movie = playback
+                            playback.player.play()
                         } label: {
                             Label(motionFailed ? "Motion unavailable" : "Play Live Photo", systemImage: "livephoto")
                                 .font(.dm(13, .medium)).foregroundStyle(.white)
@@ -80,6 +84,26 @@ struct MediaPreview: View {
                     }
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if viewing, media?.motionID != nil, !motionFailed {
+                    if soundAvailable == false {
+                        Text("No audio").font(.dm(13, .medium)).foregroundStyle(.white)
+                            .padding(12).background(.black.opacity(0.7), in: Capsule()).padding(8)
+                    } else {
+                        Button {
+                            muted.toggle()
+                            movie?.player.isMuted = muted
+                        } label: {
+                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                .foregroundStyle(.white).frame(width: 44, height: 44)
+                                .background(.black.opacity(0.7), in: Circle())
+                        }
+                        .accessibilityIdentifier("viewer.live.sound")
+                        .accessibilityLabel(muted ? "Unmute Live Photo" : "Mute Live Photo")
+                        .padding(8)
+                    }
+                }
+            }
             .clipped()
             .task(id: viewing) {
                 clear()
@@ -89,6 +113,12 @@ struct MediaPreview: View {
                 guard !Task.isCancelled, library.isUnlocked else { return }
                 image = result
                 unavailable = result == nil
+                guard viewing, let motion = media?.motionID, let length = library.lengths[motion],
+                      let type = library.media[motion]?.movieType, phase == .active else { return }
+                let probe = MoviePlayback(library: library, id: motion, length: length, type: type)
+                defer { probe.stop() }
+                let sound = try? await probe.hasAudio()
+                if !Task.isCancelled, library.isUnlocked { soundAvailable = sound }
             }
             .onChange(of: phase) { _, phase in if phase != .active { stopPlayback() } }
             .onReceive(NotificationCenter.default.publisher(
@@ -147,6 +177,8 @@ struct MediaPreview: View {
         image = nil
         unavailable = false
         motionFailed = false
+        soundAvailable = nil
+        muted = false
     }
 }
 
@@ -200,9 +232,9 @@ private extension MediaMetadata {
     }
 }
 
-private struct MoviePlayer: UIViewControllerRepresentable {
+struct MoviePlayer: UIViewControllerRepresentable {
     let player: AVPlayer
-    let playing: Bool
+    let playing: Bool?
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let view = AVPlayerViewController()
@@ -214,25 +246,39 @@ private struct MoviePlayer: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        controller.view.accessibilityIdentifier = playing ? "viewer.playing" : "viewer.paused"
+        controller.view.accessibilityIdentifier = playing.map { $0 ? "viewer.playing" : "viewer.paused" } ?? "camera.preview"
     }
 }
 
 // Delegate callbacks and teardown share the main queue. The store performs disk I/O on its actor.
 @MainActor
-private final class MoviePlayback: NSObject, @preconcurrency AVAssetResourceLoaderDelegate {
+final class MoviePlayback: NSObject, @preconcurrency AVAssetResourceLoaderDelegate {
     let player = AVPlayer()
     let item: AVPlayerItem
-    private let library: SampleLibrary
-    private let id: Int
+    private let authorized: () -> Bool
+    private let read: (Range<UInt64>) async throws -> Data
     private let length: UInt64
     private let type: UTType
     private let asset: AVURLAsset
     private var requests: [ObjectIdentifier: Task<Void, Never>] = [:]
 
-    init(library: SampleLibrary, id: Int, length: UInt64, type: UTType) {
-        self.library = library
-        self.id = id
+    convenience init(library: SampleLibrary, id: Int, length: UInt64, type: UTType) {
+        self.init(length: length, type: type, authorized: { library.isUnlocked }) { range in
+            try await library.read(id, range: range)
+        }
+    }
+
+    convenience init(capture: MediaSource, authorized: @escaping () -> Bool) throws {
+        guard let type = capture.metadata.movieType else { throw CameraError.failed }
+        self.init(length: capture.length, type: type, authorized: authorized) { range in
+            try await capture.readPreview(range)
+        }
+    }
+
+    private init(length: UInt64, type: UTType, authorized: @escaping () -> Bool,
+                 read: @escaping (Range<UInt64>) async throws -> Data) {
+        self.authorized = authorized
+        self.read = read
         self.length = length
         self.type = type
         let url = URL(string: "vault-media://local/\(UUID().uuidString)")!
@@ -248,6 +294,18 @@ private final class MoviePlayback: NSObject, @preconcurrency AVAssetResourceLoad
         player.replaceCurrentItem(with: item)
     }
 
+    func hasAudio() async throws -> Bool {
+        guard authorized(), player.currentItem != nil else { throw StoreError.locked }
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard authorized(), player.currentItem != nil else { throw StoreError.locked }
+        return !tracks.isEmpty
+    }
+
+    func checkRecording(sound: Bool) async throws {
+        let video = try await asset.loadTracks(withMediaType: .video)
+        guard !video.isEmpty, try await hasAudio() == sound else { throw CameraError.failed }
+    }
+
     func stop() {
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -259,7 +317,7 @@ private final class MoviePlayback: NSObject, @preconcurrency AVAssetResourceLoad
 
     func resourceLoader(_ loader: AVAssetResourceLoader,
                         shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
-        guard request.request.url == asset.url, library.isUnlocked, player.currentItem != nil else { return false }
+        guard request.request.url == asset.url, authorized(), player.currentItem != nil else { return false }
         if let info = request.contentInformationRequest {
             guard info.allowedContentTypes?.contains(type.identifier) != false else { return false }
             info.contentType = type.identifier
@@ -287,9 +345,9 @@ private final class MoviePlayback: NSObject, @preconcurrency AVAssetResourceLoad
                 while offset < end {
                     guard !request.isCancelled, !request.isFinished, !Task.isCancelled else { return }
                     let next = min(end, offset + UInt64(StreamResource.chunkSize))
-                    let bytes = try await library.read(id, range: offset..<next)
+                    let bytes = try await read(offset..<next)
                     guard !request.isCancelled, !request.isFinished, !Task.isCancelled else { return }
-                    guard library.isUnlocked else { throw CancellationError() }
+                    guard authorized() else { throw CancellationError() }
                     data.respond(with: bytes)
                     offset = next
                 }

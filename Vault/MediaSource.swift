@@ -25,7 +25,7 @@ private extension UInt8 {
     }
 }
 
-// Each operation owns one directory. Only explicit plaintext export uses clear files here.
+// Capture and approved export use short-lived protected files. Import review reads encrypted staging.
 final class TransferFolder: Sendable {
     private static let root = URL.temporaryDirectory.appending(path: "VaultTransfers", directoryHint: .isDirectory)
     let url: URL
@@ -84,6 +84,13 @@ final class MediaSource: Sendable {
         guard motion == nil, video.motion == nil, metadata.isImage, video.metadata.isVideo,
               length > 0, video.length > 0 else { throw StoreError.corrupt }
         return MediaSource(still: self, motion: video)
+    }
+
+    @concurrent func readPreview(_ range: Range<UInt64>) async throws -> Data {
+        try Task.checkCancellation()
+        guard range.upperBound <= length, range.upperBound - range.lowerBound <= UInt64(StreamResource.chunkSize)
+        else { throw StoreError.corrupt }
+        return try read(offset: range.lowerBound, count: Int(range.upperBound - range.lowerBound))
     }
 
     func read(offset: UInt64, count: Int) throws -> Data {

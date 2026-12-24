@@ -1,4 +1,4 @@
-#if VAULT_LIVE_REHEARSAL && targetEnvironment(simulator)
+#if (VAULT_LIVE_REHEARSAL && targetEnvironment(simulator)) || VAULT_DEVICE_TRANSFER
 import AVFoundation
 import ImageIO
 import Photos
@@ -16,7 +16,7 @@ struct LivePhotoIntegrationTests {
         let mov = folder.url.appending(path: "Bars.mov")
         try await makePair(jpeg: jpeg, mov: mov)
         let photo = try await load([jpeg, mov])
-        let provider = TestProvider(photo)
+        let provider = LivePhotoTestProvider(photo)
         let sources = try await MediaSelection.photos([provider]).prepare(limit: 2)
         let still = try #require(sources.first)
         let motion = try #require(still.motion)
@@ -42,7 +42,7 @@ struct LivePhotoIntegrationTests {
         #expect(!CFEqual(firstBytes, lastBytes))
     }
 
-    private func load(_ files: [URL]) async throws -> PHLivePhoto {
+    func load(_ files: [URL]) async throws -> PHLivePhoto {
         try await withCheckedThrowingContinuation { reply in
             PHLivePhoto.request(withResourceFileURLs: files, placeholderImage: nil,
                                 targetSize: .zero, contentMode: .aspectFit) { photo, info in
@@ -55,7 +55,7 @@ struct LivePhotoIntegrationTests {
 
     // Make one second of moving test bars. The JPEG is the middle frame.
     @available(iOS 26, *)
-    private func makePair(jpeg: URL, mov: URL) async throws {
+    func makePair(jpeg: URL, mov: URL, sound: URL? = nil) async throws {
         let id = UUID().uuidString
         let writer = try AVAssetWriter(outputURL: mov, fileType: .mov)
         let identifier = AVMutableMetadataItem()
@@ -78,8 +78,28 @@ struct LivePhotoIntegrationTests {
         let hint = try #require(format)
         let input = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: hint)
         let markers = writer.inputMetadataReceiver(for: input)
-        try writer.start()
-        writer.startSession(atSourceTime: .zero)
+        // Optional, short, locally supplied AAC fixture. No personal Photos or microphone access.
+        if let sound {
+            let clip = AVURLAsset(url: sound)
+            let tracks = try await clip.loadTracks(withMediaType: .audio)
+            let track = try #require(tracks.first)
+            let formats = try await track.load(.formatDescriptions)
+            let reader = try AVAssetReader(asset: clip)
+            let samples = reader.outputProvider(for: AVAssetReaderTrackOutput(track: track, outputSettings: nil))
+            let format = try #require(formats.first)
+            let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
+            let sink = writer.inputReceiver(for: audio)
+            try writer.start()
+            writer.startSession(atSourceTime: .zero)
+            try reader.start()
+            while let sample = try await samples.next() {
+                try await sink.append(sample)
+            }
+            sink.finish()
+        } else {
+            try writer.start()
+            writer.startSession(atSourceTime: .zero)
+        }
         let marker = AVMutableMetadataItem()
         marker.identifier = AVMetadataIdentifier(rawValue: key)
         marker.value = NSNumber(value: Int8(0))
@@ -115,7 +135,7 @@ struct LivePhotoIntegrationTests {
 }
 
 // Stand in for picker selection only. PhotoKit reads the real local pair.
-private final class TestProvider: NSItemProvider {
+final class LivePhotoTestProvider: NSItemProvider {
     let photo: PHLivePhoto
 
     init(_ photo: PHLivePhoto) {

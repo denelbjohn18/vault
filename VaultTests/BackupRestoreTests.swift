@@ -13,7 +13,7 @@ struct BackupRestoreTests {
                                          folders: ["Album": [2, 12], "Empty": []],
                                          hideFilenames: true, backupPreview: true)
 
-    private struct Installation {
+    struct Installation {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         let service = "BackupRestoreTests." + UUID().uuidString
 

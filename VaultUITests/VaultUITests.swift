@@ -124,6 +124,7 @@ final class VaultUITests: XCTestCase {
         tap("import.camera")
         XCTAssertTrue(app.buttons["Take photo"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["Record video"].exists)
+        XCTAssertTrue(app.buttons["Record without sound"].exists)
         tap("Cancel")
         #if VAULT_CAMERA_DENIED
         // Run on a disposable simulator after denying camera access to Vault.
@@ -272,18 +273,55 @@ final class VaultUITests: XCTestCase {
         save.tap()
         tap("OK")
         app.terminate()
+        restoreLocalArchive(prefix: "Vault-", location: "On My iPhone")
+    }
+    #endif
+
+    #if VAULT_DEVICE_TRANSFER && targetEnvironment(simulator)
+    // The iPhone's returned test archive must be in On My iPad on a disposable simulator.
+    func testRestoreTransferredLivePhotoFromFiles() {
+        continueAfterFailure = false
+        recoveryWords = "one two three four five six seven eight nine"
+        restoreLocalArchive(prefix: "VaultTestReturn", location: "On My iPad")
+        expectText("Imported")
+        let pair = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Live Photo' AND value CONTAINS 'Favorite'"))
+        XCTAssertEqual(pair.count, 1)
+        pair.firstMatch.tap()
+        let sound = app.buttons["viewer.live.sound"]
+        XCTAssertTrue(sound.waitForExistence(timeout: 12))
+        XCTAssertEqual(sound.label, "Mute Live Photo")
+        sound.tap()
+        XCTAssertEqual(sound.label, "Unmute Live Photo")
+        tap("viewer.live")
+        let play = app.buttons["viewer.live"]
+        XCTAssertTrue(play.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(play.waitForExistence(timeout: 15))
+        XCTAssertEqual(play.label, "Play Live Photo")
+        XCTAssertTrue(play.isEnabled)
+        XCTAssertEqual(sound.label, "Unmute Live Photo")
+        sound.tap()
+        XCTAssertEqual(sound.label, "Mute Live Photo")
+        tap("Back")
+        tap("Lock now")
+        expectText("unlock.")
+        XCTAssertFalse(sound.exists)
+    }
+    #endif
+
+    #if (VAULT_FILES_REHEARSAL || VAULT_MEDIA_REHEARSAL || VAULT_DEVICE_TRANSFER) && targetEnvironment(simulator)
+    private func restoreLocalArchive(prefix: String, location: String) {
         app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
         app.launch()
         tap("welcome.restore")
         tap("backup.files")
         let file = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label BEGINSWITH %@", "Vault-")).firstMatch
+            .matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
         let browse = app.buttons["Browse"].firstMatch
         if browse.waitForExistence(timeout: 8) { browse.tap() }
         if !file.waitForExistence(timeout: 4) {
-            let phone = app.staticTexts["On My iPhone"].firstMatch
-            XCTAssertTrue(phone.waitForExistence(timeout: 20))
-            phone.tap()
+            let local = app.staticTexts[location].firstMatch
+            XCTAssertTrue(local.waitForExistence(timeout: 20))
+            local.tap()
         }
         XCTAssertTrue(file.waitForExistence(timeout: 25))
         file.tap()
