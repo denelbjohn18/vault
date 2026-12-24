@@ -60,9 +60,17 @@ final class VaultUITests: XCTestCase {
         tap("Poppy field")
         tap("export.viewer")
         tap("export.commit")
-        let cancel = app.navigationBars.buttons["Cancel"].firstMatch
-        // Files can present an empty sheet while its provider starts on a fresh simulator.
-        XCTAssertTrue(cancel.waitForExistence(timeout: 90))
+        // On iPhone, Files can start inside a folder with Cancel one level up.
+        let buttons = app.navigationBars.buttons
+        let cancel = buttons["Cancel"].firstMatch
+        let ready = buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Save"])).firstMatch
+        XCTAssertTrue(ready.waitForExistence(timeout: 90))
+        if !cancel.exists {
+            let back = buttons["BackButton"].firstMatch
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            back.tap()
+        }
+        XCTAssertTrue(cancel.waitForExistence(timeout: 12))
         cancel.tap()
         expectText("export canceled.")
         tap("export.done")
