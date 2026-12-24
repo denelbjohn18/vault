@@ -32,7 +32,6 @@ final class SampleLibrary {
     var folders: [String: [Int]] { catalog.folders }
     var favorites: Set<Int> { catalog.favorites }
     var hideFilenames: Bool { catalog.hideFilenames }
-    var backupPreview: Bool { catalog.backupPreview }
 
     init(store: OfflineStore, opened: OpenedVault) throws {
         self.store = store
@@ -40,6 +39,16 @@ final class SampleLibrary {
         catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: opened.catalog)
         lengths = opened.lengths
         try catalog.validate(resourceIDs: Set(lengths.keys))
+    }
+
+    var isUnlocked: Bool { store.isCurrent(handle) }
+
+    func makeBackup(words: String) async throws -> BackupFile {
+        guard !saving, isUnlocked else { throw StoreError.locked }
+        let id = UUID()
+        let ciphertext = try await store.encryptedBackup(handle: handle, id: id, words: words)
+        guard isUnlocked else { throw StoreError.locked }
+        return BackupFile(id: id, ciphertext: ciphertext)
     }
 
     func clear() {

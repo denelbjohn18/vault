@@ -11,7 +11,10 @@ final class ExportItem: Identifiable, Transferable {
     let hasCamera: Bool
     private(set) var data: Data?
 
-    init?(id: Int, data: Data?) {
+    private let authorized: @MainActor () -> Bool
+
+    init?(id: Int, data: Data?, authorized: @escaping @MainActor () -> Bool = { true }) {
+        self.authorized = authorized
         guard (1...12).contains(id), let data,
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               CGImageSourceGetType(source) as String? == UTType.png.identifier,
@@ -33,7 +36,7 @@ final class ExportItem: Identifiable, Transferable {
     }
 
     func original() throws -> Data {
-        guard let data else { throw CancellationError() }
+        guard authorized(), let data else { throw CancellationError() }
         return data
     }
 
@@ -53,9 +56,10 @@ final class ExportSession {
     private(set) var outcome: Outcome?
     var presenting = false
 
-    func review(_ ids: [Int], originals: [Int: Data]) {
+    func review(_ ids: [Int], originals: [Int: Data],
+                authorized: @escaping @MainActor () -> Bool = { true }) {
         clear()
-        let items = ids.compactMap { ExportItem(id: $0, data: originals[$0]) }
+        let items = ids.compactMap { ExportItem(id: $0, data: originals[$0], authorized: authorized) }
         guard !ids.isEmpty, items.count == ids.count, Set(ids).count == ids.count else {
             outcome = .unavailable
             return
@@ -117,7 +121,7 @@ struct ExportReview: View {
                 originals[id] = bytes
             }
             guard !Task.isCancelled, !library.lengths.isEmpty else { return }
-            session.review(ids, originals: originals)
+            session.review(ids, originals: originals) { [weak source = library] in source?.isUnlocked == true }
         }
         .onDisappear(perform: session.clear)
         .onChange(of: phase) { _, phase in

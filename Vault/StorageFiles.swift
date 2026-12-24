@@ -43,7 +43,12 @@ struct StorageFiles {
     func ids(allowDamagedSiblings: Bool = false) throws -> [UUID] {
         var vaults: [UUID] = []
         var objectFolders = Set<UUID>()
+        var restores = Set<UUID>()
         for name in try FileManager.default.contentsOfDirectory(atPath: root.path) {
+            if let id = Self.uuid(name, suffix: ".restoring") {
+                restores.insert(id)
+                continue
+            }
             if let id = Self.uuid(name, suffix: ".objects") {
                 objectFolders.insert(id)
                 continue
@@ -55,6 +60,20 @@ struct StorageFiles {
             }
             guard let id = Self.uuid(name, suffix: "") else { throw StoreError.corrupt }
             vaults.append(id)
+        }
+        for id in restores {
+            if !vaults.contains(id), objectFolders.contains(id) {
+                // The slot never published. Remove only pending objects from this new restore.
+                do {
+                    try reconcile(id, references: [])
+                    guard rmdir(directory(id).path) == 0 || errno == ENOENT else { throw StoreError.corrupt }
+                    objectFolders.remove(id)
+                } catch where allowDamagedSiblings && !vaults.isEmpty {
+                    // Preserve an unresolved restore. Healthy siblings remain available for pattern unlock.
+                    continue
+                }
+            }
+            try endRestore(id)
         }
         // Missing metadata must never turn remaining ciphertext into an apparently fresh install.
         if (!allowDamagedSiblings || vaults.isEmpty) && !objectFolders.isSubset(of: vaults) {
@@ -72,6 +91,16 @@ struct StorageFiles {
     private func removeFile(_ url: URL) throws {
         // Never recurse into a directory or follow a link during cleanup.
         guard unlink(url.path) == 0 || errno == ENOENT else { throw StoreError.unavailable }
+    }
+
+    func beginRestore(_ id: UUID) throws {
+        guard !FileManager.default.fileExists(atPath: slot(id).path),
+              !FileManager.default.fileExists(atPath: directory(id).path) else { throw StoreError.corrupt }
+        try write(Data(), to: root.appending(path: id.uuidString + ".restoring"))
+    }
+
+    func endRestore(_ id: UUID) throws {
+        try removeFile(root.appending(path: id.uuidString + ".restoring"))
     }
 
     func newStage(_ bytes: Data) throws -> URL {

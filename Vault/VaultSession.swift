@@ -8,10 +8,15 @@ final class VaultSession {
         case startup, welcome, unlock, unknown, recover
         case draw, confirm, words, verifyWords, storage
         case library(SampleLibrary, isNew: Bool)
+        case backup(SampleLibrary), restore
     }
 
     private let store: OfflineStore
     private let delay: RecoveryDelay
+    private var fileRequest: UUID?
+    private(set) var selectedFile: BackupFile?
+    private(set) var preparedFile: BackupFile?
+    private(set) var transferStatus: String?
     private var generation = UUID()
     private var hasExistingVault = false
     private var recovery: String?
@@ -21,7 +26,6 @@ final class VaultSession {
     private(set) var words = ""
     private(set) var route: Route = .startup
     private(set) var operation: Task<Void, Never>?
-    var backupPreview = false
     var hideTrail: Bool {
         didSet { delay.defaults.set(hideTrail, forKey: "access.hideTrail") }
     }
@@ -65,12 +69,18 @@ final class VaultSession {
         generation = UUID()
         discardObsoleteCopy()
         store.lock()
-        if case .library(let library, _) = route { library.clear() }
+        switch route {
+        case .library(let library, _), .backup(let library): library.clear()
+        default: break
+        }
+        fileRequest = nil
+        selectedFile = nil
+        preparedFile = nil
+        transferStatus = nil
         recovery = nil
         pendingPattern = []
         words = ""
         notice = nil
-        backupPreview = false
         route = .unlock
     }
 
@@ -121,7 +131,13 @@ final class VaultSession {
         guard case .confirm = route, pendingPattern == pattern else { return }
         if let recovery {
             run {
-                let opened = try await self.store.recover(words: recovery, newPattern: pattern)
+                let opened: OpenedVault
+                if let file = self.selectedFile {
+                    self.transferStatus = "Verifying and restoring…"
+                    opened = try await self.store.restore(file.ciphertext, id: file.id, words: recovery, newPattern: pattern)
+                } else {
+                    opened = try await self.store.recover(words: recovery, newPattern: pattern)
+                }
                 try self.present(opened)
             }
         } else {
@@ -176,12 +192,94 @@ final class VaultSession {
     func finish() {
         guard case .storage = route, !pendingPattern.isEmpty, !words.isEmpty else { return }
         run {
-            let catalog = LibraryCatalog(backupPreview: self.backupPreview)
+            let catalog = LibraryCatalog()
             let bytes = try PropertyListEncoder().encode(catalog)
             let opened = try await self.store.create(pattern: self.pendingPattern, words: self.words,
                                                      catalog: bytes)
             try self.present(opened, isNew: true)
         }
+    }
+
+    func showBackup() {
+        guard case .library(let library, _) = route, !library.saving, library.isUnlocked else { return }
+        route = .backup(library)
+    }
+
+    func closeBackup() {
+        guard case .backup(let library) = route, operation == nil else { return }
+        preparedFile = nil
+        route = .library(library, isNew: false)
+    }
+
+    func backUp(words: String) {
+        guard case .backup(let library) = route, preparedFile == nil, canAttempt(words) else { return }
+        run {
+            self.transferStatus = "Encrypting and verifying…"
+            let file = try await library.makeBackup(words: words)
+            try Task.checkCancellation()
+            self.delay.reset()
+            self.preparedFile = file
+        }
+    }
+
+    func finishFileExport(_ id: UUID, result: Result<URL, Error>?) {
+        guard case .backup = route, preparedFile?.id == id else { return }
+        preparedFile = nil
+        switch result {
+        case .success: notice = "Files accepted your encrypted backup. Keep your words separately and test a restore."
+        case .failure: notice = "Files couldn’t confirm the save. Check the destination before trying again."
+        case nil: break
+        }
+    }
+
+    func showRestore() {
+        lock()
+        route = .restore
+    }
+
+    func startImport() -> UUID? {
+        guard case .restore = route, operation == nil, fileRequest == nil else { return nil }
+        selectedFile = nil
+        let request = UUID()
+        fileRequest = request
+        return request
+    }
+
+    func finishImport(_ request: UUID, result: Result<[URL], Error>?) {
+        guard case .restore = route, fileRequest == request else { return }
+        fileRequest = nil
+        guard let result else { return }
+        guard case .success(let urls) = result, urls.count == 1, let url = urls.first else {
+            notice = "Files couldn’t open this backup. Choose another file."
+            return
+        }
+        run {
+            self.transferStatus = "Opening encrypted file…"
+            let file = try await BackupFile.read(url)
+            try Task.checkCancellation()
+            self.selectedFile = file
+        }
+    }
+
+    func verifyBackup(words: String) {
+        guard case .restore = route, let file = selectedFile, canAttempt(words) else { return }
+        run {
+            self.transferStatus = "Checking backup…"
+            try await file.verify(words: words)
+            try Task.checkCancellation()
+            self.recovery = words
+            self.route = .draw
+            self.delay.reset()
+        }
+    }
+
+    private var selectionIsConfirmed: Bool { selectedFile != nil && recovery != nil }
+
+    private func canAttempt(_ input: String) -> Bool {
+        guard RecoveryWords.validLength(input) else { return false }
+        let wait = delay.remaining()
+        if wait > 0 { notice = "Please wait \(wait) seconds before trying again." }
+        return wait == 0
     }
 
     func showRecovery() {
@@ -190,12 +288,7 @@ final class VaultSession {
     }
 
     func recover(_ input: String) {
-        guard case .recover = route, RecoveryWords.validLength(input) else { return }
-        let wait = delay.remaining()
-        guard wait == 0 else {
-            notice = "Please wait \(wait) seconds before trying again."
-            return
-        }
+        guard case .recover = route, canAttempt(input) else { return }
         run {
             do {
                 try await self.store.verifyRecovery(words: input)
@@ -211,7 +304,7 @@ final class VaultSession {
         }
     }
 
-    func cancelDrawing() {
+    func cancelSetup() {
         if recovery != nil || hasExistingVault { lock() } else { welcome() }
     }
 
@@ -220,11 +313,12 @@ final class VaultSession {
         guard store.isCurrent(opened.handle) else { throw StoreError.locked }
         let library = try SampleLibrary(store: store, opened: opened)
         hasExistingVault = true
+        fileRequest = nil
+        selectedFile = nil
         copiedChange = nil  // Allow pasting after setup. iOS expires the item independently.
         recovery = nil
         pendingPattern = []
         words = ""
-        backupPreview = false
         route = .library(library, isNew: isNew)
     }
 
@@ -232,12 +326,40 @@ final class VaultSession {
         guard operation == nil else { return }
         let token = generation
         operation = Task {
-            defer { if generation == token { operation = nil } }
+            defer {
+                if generation == token {
+                    operation = nil
+                    transferStatus = nil
+                }
+            }
             do {
                 try Task.checkCancellation()
                 try await work()
             } catch {
                 guard token == generation, !Task.isCancelled else { return }
+                if let failure = error as? BackupError {
+                    if failure == .wrongWords { delay.failed() }
+                    if self.selectionIsConfirmed { showRestore() }
+                    else if failure == .damaged { selectedFile = nil }
+                    notice = failure.explanation
+                    return
+                }
+                if case .backup = route {
+                    if error as? StoreError == .locked { lock() }
+                    notice = "Backup couldn’t be verified. Check the local originals and try again."
+                    return
+                }
+                if case .restore = route {
+                    notice = "Vault couldn’t read the selected file. Check access and try again."
+                    return
+                }
+                if selectionIsConfirmed, error as? StoreError != .duplicatePattern {
+                    showRestore()
+                    notice = error as? StoreError == .duplicateWords
+                        ? "A vault already uses these words here. Unlock it or restore on a different device."
+                        : "Restore stopped. No existing vault was replaced. Check free space and try again."
+                    return
+                }
                 store.lock()
                 if case .startup = route { route = .unlock }
                 switch error {

@@ -1,4 +1,6 @@
 import Security
+import SwiftUI
+import UniformTypeIdentifiers
 import Testing
 import UIKit
 @testable import Vault
@@ -73,16 +75,132 @@ struct VaultSessionTests {
         #expect(restored.folders["Trip"] == [10, 11])
         #expect(restored.favorites == [10] && restored.hideFilenames)
         let review = ExportSession()
-        review.review([10], originals: [10: try await restored.original(10)])
+        review.review([10], originals: [10: try await restored.original(10)]) { restored.isUnlocked }
         let file = try #require(review.files.first)
         let source = try #require(Bundle.main.url(forResource: "fixture-10", withExtension: "png"))
         let exported = try file.original()
         #expect(exported == (try Data(contentsOf: source)))
-        review.clear()
         reopened.lock()
+        #expect(throws: CancellationError.self) { try file.original() }
+        review.clear()
         reopened.unlock(first)
         await reopened.operation?.value
         guard case .unknown = reopened.route else { throw UnexpectedRoute() }
+    }
+
+    @Test func manualBackupAndFreshRestoreThroughSession() async throws {
+        let destination = VaultSessionTests()
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString + ".vaultbackup")
+        defer {
+            cleanup()
+            destination.cleanup()
+            try? FileManager.default.removeItem(at: file)
+        }
+        let session = launch()
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        let words = session.words
+        session.checkWords()
+        session.verify(words)
+        session.finish()
+        await session.operation?.value
+        guard case .library(let source, _) = session.route else { throw UnexpectedRoute() }
+        try await source.add([10, 11], to: nil)
+        session.showBackup()
+        session.backUp(words: "one two three four five six seven eight nine")
+        await session.operation?.value
+        #expect(session.notice != nil && session.preparedFile == nil)
+        session.notice = nil
+        session.backUp(words: words)
+        await session.operation?.value
+        let backup = try #require(session.preparedFile)
+        if #available(iOS 18.2, *) {
+            let exported = try await backup.exported(as: .vaultBackup)
+            #expect(exported == backup.bytes)
+        }
+        try backup.bytes.write(to: file)
+        session.finishFileExport(backup.id, result: .success(file))
+        #expect(session.preparedFile == nil)
+        session.lock()
+        #expect(!source.isUnlocked && source.samples.isEmpty)
+
+        let fresh = destination.launch()
+        fresh.showRestore()
+        let request = try #require(fresh.startImport())
+        fresh.finishImport(request, result: .success([file]))
+        await fresh.operation?.value
+        #expect(fresh.selectedFile?.id == backup.id)
+        fresh.verifyBackup(words: "one two three four five six seven eight nine")
+        await fresh.operation?.value
+        #expect(fresh.notice != nil)
+        #expect(!FileManager.default.fileExists(atPath: destination.root.path))
+        fresh.notice = nil
+        fresh.verifyBackup(words: words)
+        await fresh.operation?.value
+        guard case .draw = fresh.route else { throw UnexpectedRoute() }
+        fresh.propose(second)
+        fresh.confirm(second)
+        await fresh.operation?.value
+        guard case .library(let restored, false) = fresh.route else { throw UnexpectedRoute() }
+        #expect(restored.samples == [10, 11] && fresh.selectedFile == nil)
+        let url = try #require(Bundle.main.url(forResource: "fixture-10", withExtension: "png"))
+        #expect(try await restored.original(10) == Data(contentsOf: url))
+        fresh.lock()
+        let relaunch = destination.launch()
+        relaunch.unlock(second)
+        await relaunch.operation?.value
+        guard case .library(let current, false) = relaunch.route else { throw UnexpectedRoute() }
+        #expect(current.samples == [10, 11])
+    }
+
+    @Test func backingOutOfRestoreOnFirstLaunchReturnsToWelcome() async throws {
+        defer { cleanup() }
+        let session = launch()
+        session.start()
+        await session.operation?.value
+        session.showRestore()
+        session.cancelSetup()
+        guard case .welcome = session.route else { throw UnexpectedRoute() }
+    }
+
+    @Test func staleFilesCallbacksAfterCancellationOrLockAreIgnored() throws {
+        defer { cleanup() }
+        let session = launch()
+        session.showRestore()
+        let canceled = try #require(session.startImport())
+        session.finishImport(canceled, result: nil)
+        let stale = try #require(session.startImport())
+        session.lock()
+        session.showRestore()
+        let current = try #require(session.startImport())
+        session.finishImport(canceled, result: .success([root]))
+        session.finishImport(stale, result: .success([root]))
+        session.finishFileExport(stale, result: .success(root))
+        #expect(session.notice == nil && session.operation == nil && session.selectedFile == nil)
+        #expect(session.startImport() == nil)
+        session.finishImport(current, result: nil)
+        #expect(session.startImport() != nil)
+    }
+
+    @Test func lockCancelsBackupBeforePublication() async throws {
+        defer { cleanup() }
+        let session = launch()
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        let words = session.words
+        session.checkWords()
+        session.verify(words)
+        session.finish()
+        await session.operation?.value
+        session.showBackup()
+        session.backUp(words: words)
+        let task = try #require(session.operation)
+        session.lock()
+        await task.value
+        #expect(session.transferStatus == nil && session.preparedFile == nil)
+        guard case .unlock = session.route else { throw UnexpectedRoute() }
     }
 
     @Test func unfinishedSetupAndLateCompletionStayLocked() async throws {

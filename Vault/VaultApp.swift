@@ -61,8 +61,13 @@ private struct VaultRoot: View {
             .disabled(session.operation != nil)
             .overlay {
                 if session.operation != nil {
-                    ProgressView("Working…").padding(20)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    VStack(spacing: 12) {
+                        ProgressView(session.transferStatus ?? "Working…")
+                        if session.transferStatus != nil {
+                            Button("Cancel and lock", action: session.lock).frame(minHeight: 44)
+                        }
+                    }
+                    .padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
                 }
             }
             .alert("Vault", isPresented: Binding(
@@ -80,9 +85,9 @@ private struct VaultRoot: View {
         case .startup:
             Color.setupCanvas.ignoresSafeArea()
         case .welcome:
-            WelcomeView(begin: session.begin, unlock: session.lock)
+            WelcomeView(begin: session.begin, unlock: session.lock, restore: session.showRestore)
         case .draw:
-            PatternView(mode: .create, hideTrail: session.hideTrail, back: session.cancelDrawing,
+            PatternView(mode: .create, hideTrail: session.hideTrail, back: session.cancelSetup,
                         submit: session.propose, recover: session.showRecovery)
         case .confirm:
             PatternView(mode: .confirm(session.pendingPattern), hideTrail: session.hideTrail, back: session.retryDrawing,
@@ -101,6 +106,10 @@ private struct VaultRoot: View {
                         openInvitation: { session.notice = "Invitations aren’t connected in this offline build." })
         case .unknown:
             UnknownPatternView(retry: session.lock, create: session.createFromAttempt)
+        case .backup:
+            BackupView(session: session, restoring: false)
+        case .restore:
+            BackupView(session: session, restoring: true)
         case .recover:
             RecoverView(session: session)
         }

@@ -9,8 +9,7 @@ final class VaultUITests: XCTestCase {
     func testImportLockUnlockAndRelaunch() {
         beginSetup()
         reviewFirstImport()
-        tap("import.commit")
-        tap("import.viewFiles")
+        finishFirstImport()
         expectText("your files.")
 
         capture("Files")
@@ -68,26 +67,103 @@ final class VaultUITests: XCTestCase {
     func testCancelInFilesKeepsOriginal() {
         beginSetup()
         reviewFirstImport()
-        tap("import.commit")
-        tap("import.viewFiles")
+        finishFirstImport()
         tap("Poppy field")
         tap("export.viewer")
         tap("export.commit")
-        // On iPhone, Files can start inside a folder with Cancel one level up.
+        cancelFilesPicker()
+        expectText("export canceled.")
+        tap("export.done")
+        expectText("Poppy field")
+    }
+
+    private func cancelFilesPicker() {
+        // Files remembers the last location, which may be several levels below Browse.
         let buttons = app.navigationBars.buttons
         let cancel = buttons["Cancel"].firstMatch
         let ready = buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Save"])).firstMatch
         XCTAssertTrue(ready.waitForExistence(timeout: 90))
-        if !cancel.exists {
+        for _ in 0..<6 {
+            if cancel.waitForExistence(timeout: 2) { break }
             let back = buttons["BackButton"].firstMatch
-            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            if !back.exists { break }
             back.tap()
         }
-        XCTAssertTrue(cancel.waitForExistence(timeout: 12))
+        XCTAssertTrue(cancel.waitForExistence(timeout: 30))
         cancel.tap()
-        expectText("export canceled.")
-        tap("export.done")
-        expectText("Poppy field")
+    }
+
+    private func startFileBackup() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tap("Settings")
+        tap("Backup & restore")
+        expectText("back up this vault.")
+        let field = app.secureTextFields["backup.words"]
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["backup.files"].isEnabled)
+        field.tap()
+        field.typeText(recoveryWords)
+        tap("backup.files")
+    }
+
+    #if VAULT_FILES_REHEARSAL && targetEnvironment(simulator)
+    // Only run with a fresh simulator. This test writes a synthetic archive to local Files.
+    func testSaveAndRestoreThroughLocalFiles() {
+        startFileBackup()
+        let save = app.navigationBars.buttons["Save"].firstMatch
+        XCTAssertTrue(save.waitForExistence(timeout: 60))
+        let local = app.staticTexts["On My iPhone"].firstMatch
+        guard local.waitForExistence(timeout: 10) else {
+            XCTFail("The picker must be in On My iPhone before saving.")
+            return
+        }
+        save.tap()
+        tap("OK")
+        app.terminate()
+        app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
+        app.launch()
+        tap("welcome.restore")
+        tap("backup.files")
+        let file = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Vault-")).firstMatch
+        let browse = app.buttons["Browse"].firstMatch
+        if browse.waitForExistence(timeout: 8) { browse.tap() }
+        if !file.waitForExistence(timeout: 4) {
+            let phone = app.staticTexts["On My iPhone"].firstMatch
+            XCTAssertTrue(phone.waitForExistence(timeout: 20))
+            phone.tap()
+        }
+        XCTAssertTrue(file.waitForExistence(timeout: 25))
+        file.tap()
+        let entry = app.secureTextFields["backup.words"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 12))
+        entry.tap()
+        entry.typeText(recoveryWords)
+        tap("backup.verify")
+        let replacement = Array(pattern.reversed())
+        enter(replacement, submit: "Continue")
+        enter(replacement, submit: "Confirm pattern")
+        expectText("your files.")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Through the arch"].exists)
+    }
+    #endif
+
+    func testBackupReviewAndRestoreEntry() {
+        startFileBackup()
+        cancelFilesPicker()
+        expectText("back up this vault.")
+        tap("Restore a backup")
+        expectText("restore a backup.")
+        XCTAssertTrue(app.buttons["backup.files"].isEnabled)
+        XCTAssertFalse(app.secureTextFields["backup.words"].exists)
+        tap("Back")
+        expectText("unlock.")
+        tap("Recover")
+        tap("recover.restore")
+        expectText("restore a backup.")
     }
 
     func testMismatchRetryAndUnknownPatternAfterBackgrounding() {
@@ -101,7 +177,9 @@ final class VaultUITests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.activate()
         expectText("unlock.")
-        XCTAssertFalse(app.buttons["import.commit"].exists)
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                  object: app.buttons["import.commit"])
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
         enter(wrong, submit: "Unlock")
         expectText("no files yet.")
         XCTAssertFalse(app.staticTexts["your files."].exists)
@@ -131,6 +209,18 @@ final class VaultUITests: XCTestCase {
         tap("Add your first items")
         tap("import.photos")
         tap("import.review")
+    }
+
+    private func finishFirstImport() {
+        tap("import.commit")
+        tap("import.viewFiles")
+        // The library can appear in the accessibility tree while the cover is still dismissing.
+        let first = app.buttons["Poppy field"]
+        if !first.exists || !first.isHittable {
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"),
+                                                    object: first)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 12), .completed)
+        }
     }
 
     private func enterWords() {

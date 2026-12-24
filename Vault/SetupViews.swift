@@ -3,6 +3,7 @@ import SwiftUI
 struct WelcomeView: View {
     let begin: () -> Void
     let unlock: () -> Void
+    let restore: () -> Void
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
@@ -20,6 +21,8 @@ struct WelcomeView: View {
             Spacer(minLength: 16)
             Button("Begin", action: begin).buttonStyle(VaultActionStyle(narrow: true))
             Button("I have a vault", action: unlock).font(.dm(14, .medium)).frame(minHeight: 44)
+            Button("Restore a backup", action: restore).font(.dm(14, .medium)).frame(minHeight: 44)
+                .accessibilityIdentifier("welcome.restore")
         }
     }
 }
@@ -101,30 +104,16 @@ struct StorageView: View {
             RoundButton(name: "Back", icon: "caret-left", action: session.reviewWords)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Spacer(minLength: 20)
-            SetupPrompt(first: "Where should we", emphasis: "keep your photos?")
-            Illustration(name: session.backupPreview ? "backup-enabled" : "backup").padding(.top, 16)
+            SetupPrompt(first: "Your vault stays", emphasis: "on this device.")
+            Illustration(name: "privacy").padding(.top, 16)
             Spacer(minLength: 20)
-            choice(UIDevice.current.userInterfaceIdiom == .pad ? "Only on this iPad" : "Only on this iPhone", false)
-            choice("Preview iCloud backup", true).padding(.top, 8)
-            Text(session.backupPreview ? "Preview only. Your vault stays on this device. No backup is created." :
-                    "Only on this device. Deleting the app removes your vaults.")
-                .font(.dm(13)).foregroundStyle(Color.secondaryInk)
+            Text("Deleting the app removes its local vaults. After setup, go to Settings → Backup & restore to save a separate encrypted copy.")
+                .font(.dm(15)).foregroundStyle(Color.secondaryInk)
                 .multilineTextAlignment(.center).padding(.top, 14)
             Spacer(minLength: 24)
             Button("Continue", action: session.finish).buttonStyle(VaultActionStyle(narrow: true))
                 .accessibilityIdentifier("setup.continue")
         }
-    }
-
-    private func choice(_ label: String, _ value: Bool) -> some View {
-        let selected = session.backupPreview == value
-        return Button { session.backupPreview = value } label: {
-            Text(label).font(.dm(15, .medium))
-                .padding(12).frame(maxWidth: 271, minHeight: 63)
-                .foregroundStyle(selected ? Color.white : .ink)
-                .background(selected ? Color.black : .white, in: Capsule())
-        }
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -179,6 +168,10 @@ struct RecoverView: View {
                 .buttonStyle(VaultActionStyle())
                 .accessibilityIdentifier("words.submit")
                 .disabled(!RecoveryWords.validLength(phrase))
+            if !confirming {
+                Button("Restore a backup", action: session.showRestore).font(.dm(14, .medium))
+                    .frame(minHeight: 44).accessibilityIdentifier("recover.restore")
+            }
             Button(confirming ? "Review words" : "Return to lock screen", action: back)
                 .font(.dm(14, .medium)).frame(minHeight: 44)
         }

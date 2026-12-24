@@ -236,6 +236,7 @@ actor OfflineStore {
     private func perform<T>(_ work: () throws -> T) throws -> T {
         do { return try files.exclusive(work) }
         catch let error as StoreError { throw error }
+        catch let error as BackupError { throw error }
         catch { throw StoreError.unavailable }
     }
 
@@ -247,7 +248,24 @@ actor OfflineStore {
         try await enroll(pattern: newPattern, words: words, catalog: nil, handle: begin())
     }
 
-    private func enroll(pattern: [Int], words: String, catalog: Data?, handle: VaultHandle) throws -> OpenedVault {
+    nonisolated(nonsending) func restore(_ encrypted: Data, id: UUID, words: String, newPattern: [Int],
+                                        beforePublish: @Sendable () throws -> Void = {}) async throws -> OpenedVault {
+        try await installBackup(encrypted, id: id, words: words, pattern: newPattern,
+                                handle: begin(), beforePublish: beforePublish)
+    }
+
+    private func installBackup(_ encrypted: Data, id: UUID, words: String, pattern: [Int],
+                               handle: VaultHandle, beforePublish: @Sendable () throws -> Void) throws -> OpenedVault {
+        try check(handle)
+        let contents = try BackupArchive.open(encrypted, id: id, words: words)
+        try check(handle)
+        return try enroll(pattern: pattern, words: words, catalog: contents.catalog, handle: handle,
+                          restoring: contents.originals, beforePublish: beforePublish)
+    }
+
+    private func enroll(pattern: [Int], words: String, catalog: Data?, handle: VaultHandle,
+                        restoring: [Int: Data]? = nil,
+                        beforePublish: @Sendable () throws -> Void = {}) throws -> OpenedVault {
         try perform {
             try check(handle)
             let keys: Data
@@ -258,7 +276,7 @@ actor OfflineStore {
                 guard try match(.words(words), handle: handle) == nil else { throw StoreError.duplicateWords }
                 slot = try Slot()
                 keys = try VaultCrypto.random(64)
-                snapshot = Snapshot(catalog: catalog)
+                snapshot = Snapshot(catalog: catalog, legacy: restoring)
                 recoveryKey = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
             } else {
                 guard let found = try match(.words(words), handle: handle) else { throw StoreError.noMatch }
@@ -272,13 +290,16 @@ actor OfflineStore {
             let deviceSalt = try salt.read(allowEnrollment: catalog == nil || files.ids().isEmpty)
             let patternKey = try VaultCrypto.patternKey(pattern, salt: deviceSalt)
             guard try match(.pattern(patternKey), handle: handle) == nil else { throw StoreError.duplicatePattern }
+            if restoring != nil { try files.beginRestore(slot.id) }
             try prepare(&snapshot, vault: slot.id, handle: handle)
             try slot.wrap(keys, patternKey: patternKey, recoveryKey: catalog == nil ? nil : recoveryKey)
             let master = SymmetricKey(data: keys.prefix(32))
-            try commit(slot, snapshot, master, handle) { staged in
+            try commit(slot, snapshot, master, handle, creating: catalog != nil) { staged in
                 guard try staged.unwrap(patternKey, byWords: false) == keys,
                       try staged.unwrap(recoveryKey, byWords: true) == keys else { throw StoreError.corrupt }
+                try beforePublish()
             }
+            if restoring != nil { try? files.endRestore(slot.id) }
             return snapshot.opened(handle)
         }
     }
@@ -314,6 +335,35 @@ actor OfflineStore {
         }
     }
 
+    // The words must open this exact, still-current vault. A sibling's words cannot authorize export.
+    func encryptedBackup(handle: VaultHandle, id: UUID, words: String) throws -> Data {
+        try perform {
+            let session = try current(handle)
+            let slot = try load(session.id)
+            guard slot.digest == session.digest else { throw StoreError.corrupt }
+            let phraseKey = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
+            guard let keys = try slot.unwrap(phraseKey, byWords: true),
+                  SymmetricKey(data: keys.prefix(32)) == session.master else { throw BackupError.wrongWords }
+            try check(handle)
+            let snapshot = try slot.snapshot(using: session.master)
+            var catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: snapshot.catalog)
+            try catalog.validate(resourceIDs: Set(snapshot.objects.keys))
+            // An old preview preference never represents consent on a new installation.
+            catalog.backupPreview = false
+            var originals: [Int: Data] = [:]
+            for (item, object) in snapshot.objects {
+                originals[item] = try object.read(from: files.object(slot.id, object.revision), vault: slot.id,
+                                                  id: item, range: 0..<object.length) { try check(handle) }
+            }
+            let contents = try BackupContents(catalog: PropertyListEncoder().encode(catalog), originals: originals)
+            let archive = try BackupArchive.seal(contents, id: id, words: words)
+            try check(handle)
+            guard try BackupArchive.open(archive, id: id, words: words) == contents else { throw BackupError.damaged }
+            try check(handle)
+            return archive
+        }
+    }
+
     private func prepare(_ snapshot: inout Snapshot, vault: UUID, handle: VaultHandle) throws {
         try check(handle)
         try files.reconcile(vault, references: snapshot.revisions)
@@ -338,13 +388,13 @@ actor OfflineStore {
     }
 
     func read(handle: VaultHandle, id: Int, range: Range<UInt64>) throws -> Data {
-        let session = try current(handle)
-        guard let object = session.objects[id] else { throw StoreError.corrupt }
-        do {
+        try perform {
+            let session = try current(handle)
+            guard try load(session.id).digest == session.digest else { throw StoreError.locked }
+            guard let object = session.objects[id] else { throw StoreError.corrupt }
             return try object.read(from: files.object(session.id, object.revision), vault: session.id,
                                    id: id, range: range) { try check(handle) }
-        } catch let error as StoreError { throw error }
-        catch { throw StoreError.unavailable }
+        }
     }
 
     enum WriteStep: Sendable { case chunk, resourceVerified, catalogVerified }
@@ -379,7 +429,7 @@ actor OfflineStore {
     }
 
     private func commit(_ slot: Slot, _ snapshot: Snapshot, _ master: SymmetricKey,
-                        _ handle: VaultHandle, verify: (Slot) throws -> Void) throws {
+                        _ handle: VaultHandle, creating: Bool = false, verify: (Slot) throws -> Void) throws {
         let bytes = try slot.encode(snapshot, using: master)
         try check(handle)
         let temp = try files.newStage(bytes)
@@ -390,7 +440,9 @@ actor OfflineStore {
         try verify(staged)
         let target = files.slot(slot.id)
         try activate(staged, master, snapshot, handle) {
-            guard rename(temp.path, target.path) == 0 else { throw StoreError.unavailable }
+            let result = creating ? renamex_np(temp.path, target.path, UInt32(RENAME_EXCL))
+                                  : rename(temp.path, target.path)
+            guard result == 0 else { throw StoreError.unavailable }
         }
         // Publication succeeded. If cleanup is interrupted the next authenticated open retries it.
         try? files.reconcile(slot.id, references: snapshot.revisions)

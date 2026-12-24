@@ -4,13 +4,8 @@ struct SettingsView: View {
     @Bindable var library: SampleLibrary
     @Bindable var session: VaultSession
     let back: () -> Void
-    @State private var page: Detail?
+    @State private var showingPrivacy = false
     @State private var message: String?
-
-    private enum Detail: String, Identifiable {
-        case privacy, backup
-        var id: String { rawValue }
-    }
 
     var body: some View {
         VaultPage(bottom: 126) {
@@ -22,13 +17,13 @@ struct SettingsView: View {
             PageTitle(text: "vault settings.", face: "curious").padding(.top, 18)
             subtitle("Only for this vault.")
             panel {
-                row("shield-check", "Privacy & locking") { page = .privacy }
-                row("cloud", "Backup & restore", library.backupPreview ? "Preview" : "Off") { page = .backup }
-                row("devices", "Sync this vault") { message = "Device sync is unavailable in this offline build." }
+                row("shield-check", "Privacy & locking") { showingPrivacy = true }
+                row("archive", "Backup & restore") { session.showBackup() }
+                row("devices", "Sync this vault") { message = "Device sync is unavailable in this build." }
                 row("hard-drives", "Vault storage") {
                     message = "\(library.samples.count) of 12 sample files added. No personal files are stored."
                 }
-                row("users", "Shared files") { message = "Sharing is unavailable in this offline build." }
+                row("users", "Shared files") { message = "Sharing is unavailable in this build." }
                 row("key", "Recovery words") {
                     message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
                 }
@@ -40,13 +35,13 @@ struct SettingsView: View {
         .alert("Practice vault", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
-        .fullScreenCover(item: $page) { detail in
+        .fullScreenCover(isPresented: $showingPrivacy) {
             VaultPage {
-                RoundButton(name: "Back", icon: "caret-left") { page = nil }
+                RoundButton(name: "Back", icon: "caret-left") { showingPrivacy = false }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if detail == .privacy { privacy } else { backup }
+                privacy
                 Spacer(minLength: 20)
-                Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
+                Button("Done") { showingPrivacy = false }.buttonStyle(VaultActionStyle())
             }
             .disabled(library.saving)
             .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
@@ -74,26 +69,6 @@ struct SettingsView: View {
         subtitle("The pattern trail setting applies to the shared lock screen. Locking happens when the app enters the background.")
             .padding(.top, 12)
         Illustration(name: "privacy", height: 116)
-    }
-
-    @ViewBuilder private var backup: some View {
-        PageTitle(text: "backup & restore.").padding(.top, 18)
-        subtitle("Only this vault.")
-        Illustration(name: library.backupPreview ? "backup-enabled" : "backup")
-        panel {
-            Toggle(isOn: preference(\.backupPreview)) {
-                VStack(alignment: .leading) {
-                    Text("Encrypted iCloud backup")
-                    Text("Sample setting").font(.dm(12)).foregroundStyle(Color.secondaryInk)
-                }
-            }
-            .tint(Color.switchOn).modifier(SettingsRow())
-        }
-        subtitle("This preference is saved locally. The preview never uploads data or makes a backup.")
-            .padding(.top, 12)
-        panel {
-            row("clock-counter-clockwise", "Recover with words") { session.showRecovery() }
-        }
     }
 
     private func preference(_ key: WritableKeyPath<LibraryCatalog, Bool>) -> Binding<Bool> {

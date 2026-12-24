@@ -1,0 +1,230 @@
+import Foundation
+import Security
+import Testing
+@testable import Vault
+
+struct BackupRestoreTests {
+    private let id = UUID()
+    private let words = "one two three four five six seven eight nine"
+    private let otherWords = "zero two three four five six seven eight nine"
+    private let pattern = [0, 1, 2, 3, 4, 9, 14, 19]
+    private let replacement = [20, 21, 22, 23, 24, 19, 14, 9]
+    private let catalog = LibraryCatalog(samples: [12, 2], favorites: [2],
+                                         folders: ["Album": [2, 12], "Empty": []],
+                                         hideFilenames: true, backupPreview: true)
+
+    private struct Installation {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let service = "BackupRestoreTests." + UUID().uuidString
+
+        func launch() -> OfflineStore { OfflineStore(root: root, service: service) }
+
+        func cleanup() {
+            SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                           kSecAttrService as String: service] as CFDictionary)
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        func files() throws -> [String: Data] {
+            var files: [String: Data] = [:]
+            for path in try FileManager.default.subpathsOfDirectory(atPath: root.path) {
+                let url = root.appending(path: path)
+                if try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+                    files[path] = try Data(contentsOf: url)
+                }
+            }
+            return files
+        }
+    }
+
+    private let source = Installation()
+    private let target = Installation()
+
+    private func sample(_ id: Int) throws -> URL {
+        try #require(Bundle.main.url(forResource: "fixture-\(id)", withExtension: "png"))
+    }
+
+    private func makeBackup() async throws -> Data {
+        let store = source.launch()
+        let opened = try await store.create(pattern: pattern, words: words,
+                                            catalog: PropertyListEncoder().encode(LibraryCatalog()))
+        let originals = try Dictionary(uniqueKeysWithValues: catalog.samples.map { ($0, try sample($0)) })
+        try await store.save(handle: opened.handle, catalog: PropertyListEncoder().encode(catalog), adding: originals)
+        return try await store.encryptedBackup(handle: opened.handle, id: id, words: words)
+    }
+
+    @Test func freshInstallationReencryptsOriginalsAndResetsPreview() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let encrypted = try await makeBackup()
+        let initial = try source.files()
+        let sourceSalt = try InstallationSalt(service: source.service).read(allowEnrollment: false)
+        source.cleanup()
+
+        let store = target.launch()
+        let restored = try await store.restore(encrypted, id: id, words: words.uppercased(), newPattern: replacement)
+        #expect(store.isCurrent(restored.handle))
+        let targetSalt = try InstallationSalt(service: target.service).read(allowEnrollment: false)
+        #expect(sourceSalt != targetSalt)
+        let installed = try target.files()
+        #expect(installed.count == 3)
+        #expect(Set(initial.keys).isDisjoint(with: installed.keys))
+        #expect(Set(initial.values).isDisjoint(with: installed.values))
+        store.lock()
+
+        let relaunched = target.launch()
+        await #expect(throws: StoreError.noMatch) { try await relaunched.unlock(pattern: self.pattern) }
+        let opened = try await relaunched.unlock(pattern: replacement)
+        var expected = catalog
+        expected.backupPreview = false
+        #expect(try PropertyListDecoder().decode(LibraryCatalog.self, from: opened.catalog) == expected)
+        #expect(Set(opened.lengths.keys) == Set(catalog.samples))
+        for item in catalog.samples {
+            let bytes = try Data(contentsOf: sample(item))
+            let length = try #require(opened.lengths[item])
+            #expect(try await relaunched.read(handle: opened.handle, id: item, range: 0..<length) == bytes)
+        }
+        try await relaunched.verifyRecovery(words: words)
+    }
+
+    @Test func backupRequiresTheOpenVaultAndItsOwnWords() async throws {
+        defer { source.cleanup() }
+        let store = source.launch()
+        let empty = try PropertyListEncoder().encode(LibraryCatalog())
+        _ = try await store.create(pattern: replacement, words: otherWords, catalog: empty)
+        let owner = try await store.create(pattern: pattern, words: words, catalog: empty)
+        await #expect(throws: BackupError.wrongWords) {
+            try await store.encryptedBackup(handle: owner.handle, id: self.id, words: self.otherWords)
+        }
+        #expect(store.isCurrent(owner.handle))
+        store.lock()
+        await #expect(throws: StoreError.locked) {
+            try await store.encryptedBackup(handle: owner.handle, id: self.id, words: self.words)
+        }
+    }
+
+    @Test func rejectsBadInputAndCollisionsWithoutChangingExistingVaults() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let encrypted = try await makeBackup()
+        let store = target.launch()
+        let local = try PropertyListEncoder().encode(LibraryCatalog(folders: ["Local": []]))
+        _ = try await store.create(pattern: pattern, words: otherWords, catalog: local)
+        let before = try target.files()
+        for invalid in ["short", otherWords] {
+            await #expect(throws: BackupError.wrongWords) {
+                try await store.restore(encrypted, id: self.id, words: invalid, newPattern: self.replacement)
+            }
+        }
+        var damaged = encrypted
+        damaged[damaged.count / 2] ^= 1
+        await #expect(throws: BackupError.damaged) {
+            try await store.restore(damaged, id: self.id, words: self.words, newPattern: self.replacement)
+        }
+        await #expect(throws: StoreError.duplicatePattern) {
+            try await store.restore(encrypted, id: self.id, words: self.words, newPattern: self.pattern)
+        }
+        #expect(try target.files() == before)
+        let original = try source.files()
+        await #expect(throws: StoreError.duplicateWords) {
+            try await source.launch().restore(encrypted, id: self.id, words: self.words, newPattern: self.replacement)
+        }
+        #expect(try source.files() == original)
+        #expect(try await target.launch().unlock(pattern: pattern).catalog == local)
+    }
+
+    @Test func interruptedAndLockedRestoresLeaveOnlyDiscardableStaging() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let encrypted = try await makeBackup()
+        for failure in [StoreError.unavailable, .locked] {
+            let store = target.launch()
+            await #expect(throws: failure) {
+                try await store.restore(encrypted, id: self.id, words: self.words, newPattern: self.replacement) {
+                    if failure == .locked { store.lock() } else { throw failure }
+                }
+            }
+            let staged = try target.files()
+            #expect(staged.keys.contains { $0.hasSuffix(".restoring") })
+            #expect(staged.keys.contains { $0.hasSuffix(".stage") })
+            #expect(staged.keys.filter { $0.hasSuffix(".pending") }.count == catalog.samples.count)
+            #expect(try await !target.launch().hasVaults())
+            #expect(try FileManager.default.contentsOfDirectory(atPath: target.root.path).isEmpty)
+        }
+        let retry = try await target.launch().restore(encrypted, id: id, words: words, newPattern: replacement)
+        #expect(Set(retry.lengths.keys) == Set(catalog.samples))
+    }
+
+    @Test func interruptedCleanupAfterPublicationKeepsAllRestoredFiles() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let encrypted = try await makeBackup()
+        _ = try await target.launch().restore(encrypted, id: id, words: words, newPattern: replacement)
+        let published = try target.files()
+
+        // Recreate the state just after rename, before either kind of marker was removed.
+        let slot = try #require(published.keys.first { UUID(uuidString: $0) != nil })
+        try Data().write(to: target.root.appending(path: slot + ".restoring"))
+        for name in published.keys where name.hasPrefix(slot + ".objects/") {
+            try Data().write(to: target.root.appending(path: name + ".pending"))
+        }
+        let relaunched = target.launch()
+        #expect(try await relaunched.hasVaults())
+        let opened = try await relaunched.unlock(pattern: replacement)
+        #expect(Set(opened.lengths.keys) == Set(catalog.samples))
+        #expect(try target.files() == published)
+    }
+
+    @Test func interruptedRestoreAndRetryPreserveAnExistingVault() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let encrypted = try await makeBackup()
+        let store = target.launch()
+        let local = try PropertyListEncoder().encode(LibraryCatalog(folders: ["Keep me": []]))
+        _ = try await store.create(pattern: pattern, words: otherWords, catalog: local)
+        let before = try target.files()
+
+        await #expect(throws: StoreError.unavailable) {
+            try await store.restore(encrypted, id: self.id, words: self.words, newPattern: self.replacement) {
+                throw StoreError.unavailable
+            }
+        }
+        let relaunched = target.launch()
+        #expect(try await relaunched.unlock(pattern: pattern).catalog == local)
+        #expect(try target.files() == before)
+        await #expect(throws: StoreError.noMatch) { try await relaunched.unlock(pattern: self.replacement) }
+
+        _ = try await relaunched.restore(encrypted, id: id, words: words, newPattern: replacement)
+        let after = try target.files()
+        #expect(before.allSatisfy { after[$0.key] == $0.value })
+        let final = target.launch()
+        #expect(try await final.unlock(pattern: pattern).catalog == local)
+        #expect(try await final.unlock(pattern: replacement).lengths.count == catalog.samples.count)
+    }
+
+    @Test func oldSessionCannotReadAfterAnotherInstanceResetsAccess() async throws {
+        defer { source.cleanup() }
+        _ = try await makeBackup()
+        let first = source.launch()
+        let opened = try await first.unlock(pattern: pattern)
+        _ = try await source.launch().recover(words: words, newPattern: replacement)
+        await #expect(throws: StoreError.locked) {
+            try await first.read(handle: opened.handle, id: 2, range: 0..<1)
+        }
+    }
+
+    @Test func unknownFilesDuringCleanupNeverHideHealthySiblings() async throws {
+        defer { target.cleanup() }
+        let store = target.launch()
+        let healthy = try PropertyListEncoder().encode(LibraryCatalog(folders: ["Kept": []]))
+        _ = try await store.create(pattern: pattern, words: words, catalog: healthy)
+        let interrupted = UUID().uuidString
+        let directory = target.root.appending(path: interrupted + ".objects")
+        let unknown = directory.appending(path: "keep")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try Data([7]).write(to: unknown)
+        try Data().write(to: target.root.appending(path: interrupted + ".restoring"))
+        let fresh = target.launch()
+        #expect(try await fresh.hasVaults())
+        #expect(try await fresh.unlock(pattern: pattern).catalog == healthy)
+        await #expect(throws: StoreError.corrupt) {
+            try await fresh.create(pattern: self.replacement, words: self.otherWords, catalog: healthy)
+        }
+        #expect(try Data(contentsOf: unknown) == Data([7]))
+    }
+}
