@@ -88,11 +88,12 @@ final class ExportSession {
 
 struct ExportReview: View {
     let ids: [Int]
-    let originals: [Int: Data]
+    let library: SampleLibrary
     let close: () -> Void
 
     @Environment(\.scenePhase) private var phase
     @State private var session = ExportSession()
+    @State private var attempt = 0
 
     var body: some View {
         @Bindable var session = session
@@ -102,15 +103,21 @@ struct ExportReview: View {
                 .padding(.bottom, 14)
             if let outcome = session.outcome {
                 result(outcome)
+            } else if session.files.isEmpty {
+                ProgressView("Checking originals…")
             } else {
                 review
             }
         }
         .foregroundStyle(Color.ink).font(.dm(15)).buttonStyle(.plain)
-        .onAppear {
-            if session.outcome == nil && session.files.isEmpty {
-                session.review(ids, originals: originals)
+        .task(id: attempt) {
+            var originals: [Int: Data] = [:]
+            for id in ids {
+                guard !Task.isCancelled, let bytes = try? await library.original(id) else { break }
+                originals[id] = bytes
             }
+            guard !Task.isCancelled, !library.lengths.isEmpty else { return }
+            session.review(ids, originals: originals)
         }
         .onDisappear(perform: session.clear)
         .onChange(of: phase) { _, phase in
@@ -182,7 +189,7 @@ struct ExportReview: View {
             .foregroundStyle(Color.secondaryInk).padding(.top, 16)
         Spacer(minLength: 16)
         if outcome == .failed || outcome == .canceled {
-            Button("Review again") { session.review(ids, originals: originals) }
+            Button("Review again") { attempt += 1 }
                 .buttonStyle(VaultActionStyle()).accessibilityIdentifier("export.retry")
         }
         Button("Done", action: close)

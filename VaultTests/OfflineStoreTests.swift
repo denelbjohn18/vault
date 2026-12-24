@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import os
 import Testing
 @testable import Vault
 
@@ -24,11 +25,38 @@ struct OfflineStoreTests {
 
     private func cleanup() {
         removeTestSalt()
+        try? FileManager.default.removeItem(at: sources)
         try? FileManager.default.removeItem(at: root)
     }
 
     private func files() throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .filter { UUID(uuidString: $0.lastPathComponent) != nil }
+    }
+
+    private var sources: URL { root.appendingPathExtension("sources") }
+
+    private func inputs(_ resources: [Int: Data]) throws -> [Int: URL] {
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        return try resources.mapValues { data in
+            let file = sources.appending(path: UUID().uuidString)
+            try data.write(to: file)
+            return file
+        }
+    }
+
+    private func verify(_ resources: [Int: Data], in store: OfflineStore, using opened: OpenedVault) async throws {
+        #expect(opened.lengths == resources.mapValues { UInt64($0.count) })
+        for (id, bytes) in resources {
+            var offset = 0
+            repeat {
+                let end = min(offset + StreamResource.chunkSize, bytes.count)
+                let range = UInt64(offset)..<UInt64(end)
+                let output = try await store.read(handle: opened.handle, id: id, range: range)
+                #expect(output == bytes.subdata(in: offset..<end))
+                offset = end
+            } while offset < bytes.count
+        }
     }
 
     @Test func credentialProfiles() throws {
@@ -57,8 +85,10 @@ struct OfflineStoreTests {
         #expect(try await !first.hasVaults())
         let opened = try await first.create(pattern: pattern, words: words, catalog: Data())
         let original = Data("synthetic original marker".utf8)
-        let resources = [1: original, 2: Data(), 3: Data([255]), 4: Data(repeating: 7, count: 1_048_577)]
-        try await first.save(handle: opened.handle, catalog: catalog, resources: resources)
+        let size = StreamResource.chunkSize
+        let resources = [1: original, 2: Data(), 3: Data([255]), 4: Data(repeating: 7, count: size + 1),
+                         5: Data(repeating: 8, count: size), 6: Data(repeating: 9, count: size - 1)]
+        try await first.save(handle: opened.handle, catalog: catalog, adding: inputs(resources))
         first.lock()
         let slot = try #require(files().first)
         #expect(UUID(uuidString: slot.lastPathComponent) != nil)
@@ -70,17 +100,20 @@ struct OfflineStoreTests {
         let next = launch()
         #expect(try await next.hasVaults())
         let reopened = try await next.unlock(pattern: pattern)
-        #expect(reopened.catalog == catalog && reopened.resources == resources)
+        #expect(reopened.catalog == catalog)
+        try await verify(resources, in: next, using: reopened)
         next.lock()
         await #expect(throws: StoreError.noMatch) { try await next.verifyRecovery(words: self.otherWords) }
         try await next.verifyRecovery(words: words.uppercased())
         #expect(try Data(contentsOf: slot) == bytes)
         let recovered = try await next.recover(words: "  " + words + "\n", newPattern: alternate)
-        #expect(recovered.resources == resources)
+        try await verify(resources, in: next, using: recovered)
         next.lock()
         await #expect(throws: StoreError.noMatch) { try await next.unlock(pattern: self.pattern) }
-        let final = try await launch().unlock(pattern: alternate)
-        #expect(final.catalog == catalog && final.resources == resources)
+        let last = launch()
+        let final = try await last.unlock(pattern: alternate)
+        #expect(final.catalog == catalog)
+        try await verify(resources, in: last, using: final)
     }
 
     @Test func isolatesVaultsAndRejectsUnknownOrDuplicateCredentials() async throws {
@@ -98,7 +131,7 @@ struct OfflineStoreTests {
         }
         let second = try await store.create(pattern: alternate, words: otherWords, catalog: Data())
         await #expect(throws: StoreError.locked) {
-            try await store.save(handle: first.handle, catalog: Data(), resources: [:])
+            try await store.save(handle: first.handle, catalog: Data())
         }
         #expect(store.isCurrent(second.handle))
         await #expect(throws: StoreError.duplicatePattern) {
@@ -146,8 +179,7 @@ struct OfflineStoreTests {
         let file = try #require(files().first)
         let before = try Data(contentsOf: file)
         await #expect(throws: StoreError.tooLarge) {
-            try await store.save(handle: opened.handle, catalog: self.catalog,
-                                 resources: [1: Data(repeating: 1, count: 16 * 1024 * 1024)])
+            try await store.save(handle: opened.handle, catalog: Data(repeating: 1, count: 16 * 1024 * 1024 + 1))
         }
         let inFlight = Task { try await store.recover(words: words, newPattern: alternate) }
         while store.isCurrent(opened.handle) { await Task.yield() }
@@ -163,10 +195,10 @@ struct OfflineStoreTests {
         let opened = try await store.create(pattern: pattern, words: words, catalog: catalog)
         let file = try #require(files().first)
         let original = try Data(contentsOf: file)
-        try await store.save(handle: opened.handle, catalog: catalog, resources: [1: Data([1])])
+        try await store.save(handle: opened.handle, catalog: Data([1]))
         try original.write(to: file)
         await #expect(throws: StoreError.corrupt) {
-            try await store.save(handle: opened.handle, catalog: Data(), resources: [:])
+            try await store.save(handle: opened.handle, catalog: Data())
         }
         var damaged = Data(original.dropLast(32))
         damaged[damaged.count - 1] ^= 1
@@ -180,5 +212,238 @@ struct OfflineStoreTests {
         #expect(try Data(contentsOf: file) == damaged)
         try original.prefix(20).write(to: file)
         await #expect(throws: StoreError.corrupt) { try await store.verifyRecovery(words: self.words) }
+    }
+
+    private func objects() throws -> [URL] {
+        let slot = try #require(files().first)
+        return try FileManager.default.contentsOfDirectory(at: slot.appendingPathExtension("objects"),
+                                                            includingPropertiesForKeys: nil)
+    }
+
+    @Test func largeFileSupportsBoundedSeeksAndMetadataOnlyCommits() async throws {
+        defer { cleanup() }
+        let store = launch()
+        let vault = try await store.create(pattern: pattern, words: words, catalog: Data())
+        let source = try inputs([7: Data()])
+        let url = try #require(source[7])
+        let writer = try FileHandle(forWritingTo: url)
+        defer { try? writer.close() }
+        for byte in UInt8(0)..<32 {
+            try writer.write(contentsOf: Data(repeating: byte, count: StreamResource.chunkSize))
+        }
+        try writer.close()
+        let size = UInt64(StreamResource.chunkSize)
+        let lengths = try await store.save(handle: vault.handle, catalog: catalog, adding: source)
+        #expect(lengths[7] == size * 32)
+        let blob = try #require(objects().first)
+        #expect(try blob.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        #if !targetEnvironment(simulator)
+        let attributes = try FileManager.default.attributesOfItem(atPath: blob.path)
+        #expect(attributes[.protectionKey] as? FileProtectionType == .complete)
+        #endif
+        let file = try FileHandle(forReadingFrom: blob)
+        defer { try? file.close() }
+        #expect(try file.seekToEnd() == 32 * (size + 16))
+        let boundary = 17 * size
+        let part = try await store.read(handle: vault.handle, id: 7, range: boundary-2..<boundary+3)
+        #expect(part == Data([16, 16, 17, 17, 17]))
+        let last = try await store.read(handle: vault.handle, id: 7, range: 31*size..<32*size)
+        #expect(last == Data(repeating: 31, count: Int(size)))
+        await #expect(throws: StoreError.tooLarge) {
+            try await store.read(handle: vault.handle, id: 7, range: 0..<size+1)
+        }
+        await #expect(throws: StoreError.corrupt) {
+            try await store.read(handle: vault.handle, id: 7, range: 32*size..<32*size+1)
+        }
+        #expect(throws: StoreError.tooLarge) { try StreamResource(length: StreamResource.maxLength + 1) }
+        try FileManager.default.removeItem(at: url)
+        try await store.save(handle: vault.handle, catalog: Data([3]))
+        #expect(try objects() == [blob])
+        store.lock()
+        await #expect(throws: StoreError.locked) {
+            try await store.read(handle: vault.handle, id: 7, range: 0..<1)
+        }
+        let reopened = try await store.unlock(pattern: pattern)
+        #expect(reopened.catalog == Data([3]))
+        #expect(try await store.read(handle: reopened.handle, id: 7, range: 0..<1) == Data([0]))
+    }
+
+    @Test func damagedOrSubstitutedObjectFailsOnlyAffectedReads() async throws {
+        defer { cleanup() }
+        let store = launch()
+        let vault = try await store.create(pattern: pattern, words: words, catalog: catalog)
+        let n = StreamResource.chunkSize
+        let source = Data(repeating: 42, count: n) + Data(repeating: 65, count: n)
+        try await store.save(handle: vault.handle, catalog: catalog, adding: inputs([1: source]))
+        let blob = try #require(objects().first)
+        let bytes = try Data(contentsOf: blob)
+        #expect(bytes.range(of: source.prefix(48)) == nil)
+        try await store.save(handle: vault.handle, catalog: catalog, adding: inputs([2: source]))
+        let other = try #require(objects().first { $0 != blob })
+        let frame = n + 16
+        var flipped = bytes
+        flipped[flipped.count - 1] ^= 1
+        let split = UInt64(n)
+        for invalid in [flipped, bytes.suffix(frame) + bytes.prefix(frame),
+                        bytes.prefix(frame) + bytes.prefix(frame), Data(bytes.dropLast()), bytes + Data([0]),
+                        try Data(contentsOf: other)] {
+            try invalid.write(to: blob)
+            await #expect(throws: StoreError.corrupt) {
+                try await store.read(handle: vault.handle, id: 1, range: split-1..<split+1)
+            }
+        }
+        try FileManager.default.removeItem(at: blob)
+        await #expect(throws: StoreError.unavailable) {
+            try await store.read(handle: vault.handle, id: 1, range: 0..<1)
+        }
+        #expect(try await store.read(handle: vault.handle, id: 2, range: 0..<1) == Data([42]))
+    }
+
+    @Test func interruptionsReconcileOnlyProvenUncommittedObjects() async throws {
+        defer { cleanup() }
+        let store = launch()
+        let vault = try await store.create(pattern: pattern, words: words, catalog: catalog)
+        try await store.save(handle: vault.handle, catalog: catalog, adding: inputs([1: Data([6])]))
+        let slot = try #require(files().first)
+        let old = try Data(contentsOf: slot)
+        let live = try #require(objects().first)
+        let unknown = live.deletingLastPathComponent().appending(path: UUID().uuidString)
+        try Data([44]).write(to: unknown)
+        let more = try inputs([2: Data(repeating: 7, count: StreamResource.chunkSize + 1)])
+        var aborted = Set<URL>()
+        for point in [OfflineStore.WriteStep.chunk, .resourceVerified, .catalogVerified] {
+            let opened = try await store.unlock(pattern: pattern)
+            let chunks = OSAllocatedUnfairLock(initialState: 0)
+            await #expect(throws: StoreError.locked) {
+                try await store.save(handle: opened.handle, catalog: Data([2]), adding: more) { step in
+                    if step == point {
+                        if step == .chunk && chunks.withLock({ $0 += 1; return $0 }) < 2 { return }
+                        store.lock()
+                    }
+                }
+            }
+            #expect(try Data(contentsOf: slot) == old)
+            let staged = try objects()
+            let marker = try #require(staged.first { $0.pathExtension == "pending" })
+            let partial = marker.deletingPathExtension()
+            #expect(staged.contains(partial))
+            #expect(aborted.insert(partial).inserted)
+            let restarted = launch()
+            #expect(try await restarted.hasVaults())
+            #expect(try objects().contains(marker))
+            let recovered = try await restarted.unlock(pattern: pattern)
+            #expect(recovered.catalog == catalog)
+            try await verify([1: Data([6])], in: restarted, using: recovered)
+            #expect(try Set(objects()) == Set([live, unknown]))
+            let entries = try FileManager.default.contentsOfDirectory(atPath: root.path)
+            #expect(!entries.contains { $0.hasSuffix(".stage") })
+        }
+        // Process exit after publication but before marker retirement.
+        try Data().write(to: live.appendingPathExtension("pending"))
+        let resumed = try await store.unlock(pattern: pattern)
+        #expect(try Set(objects()) == Set([live, unknown]))
+        try await store.save(handle: resumed.handle, catalog: Data([2]), adding: more)
+        let final = try objects()
+        #expect(final.count == 3 && aborted.isDisjoint(with: final))
+        #expect(try await store.read(handle: resumed.handle, id: 2, range: 0..<1) == Data([7]))
+    }
+
+    @Test func sourceChangedDuringImportAndConcurrentWriterPreserveGeneration() async throws {
+        defer { cleanup() }
+        let store = launch()
+        let vault = try await store.create(pattern: pattern, words: words, catalog: catalog)
+        let source = try inputs([1: Data(repeating: 1, count: StreamResource.chunkSize + 1)])
+        let url = try #require(source[1])
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        let files = StorageFiles(root: root)
+        await #expect(throws: StoreError.corrupt) {
+            try await store.save(handle: vault.handle, catalog: Data(), adding: source) { point in
+                guard point == .chunk, checks.withLock({ $0 += 1; return $0 }) == 2 else { return }
+                #expect(throws: StoreError.unavailable) { try files.exclusive { try files.ids() } }
+                let writer = try FileHandle(forWritingTo: url)
+                defer { try? writer.close() }
+                try writer.write(contentsOf: Data([5]))
+            }
+        }
+        let reopened = try await launch().unlock(pattern: pattern)
+        #expect(reopened.catalog == catalog && reopened.lengths.isEmpty)
+        #expect(try objects().isEmpty)
+    }
+
+    @Test func missingCatalogCannotTriggerNewEnrollmentOrBlockHealthySibling() async throws {
+        defer { cleanup() }
+        let store = launch()
+        let first = try await store.create(pattern: pattern, words: words, catalog: catalog)
+        try await store.save(handle: first.handle, catalog: catalog, adding: inputs([1: Data([4])]))
+        let slot = try #require(files().first)
+        let original = try #require(objects().first)
+        _ = try await store.create(pattern: alternate, words: otherWords, catalog: Data([1]))
+        try FileManager.default.removeItem(at: slot)
+        let next = launch()
+        #expect(try await next.hasVaults())
+        #expect(try await next.unlock(pattern: alternate).catalog == Data([1]))
+        await #expect(throws: StoreError.corrupt) {
+            try await next.create(pattern: self.pattern, words: self.words, catalog: Data())
+        }
+        try FileManager.default.removeItem(at: #require(files().first))
+        await #expect(throws: StoreError.corrupt) { try await next.hasVaults() }
+        #expect(FileManager.default.fileExists(atPath: original.path))
+    }
+
+    @Test func fullDiskErrorDoesNotPublishPartialBatch() async throws {
+        defer { cleanup() }
+        let store = launch()
+        let opened = try await store.create(pattern: pattern, words: words, catalog: catalog)
+        let inputs = try inputs([1: Data([1]), 2: Data([2])])
+        await #expect(throws: StoreError.unavailable) {
+            try await store.save(handle: opened.handle, catalog: Data([3]), adding: inputs) { step in
+                if step == .resourceVerified { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+        }
+        let reopened = try await launch().unlock(pattern: pattern)
+        #expect(reopened.catalog == catalog && reopened.lengths.isEmpty)
+        #expect(try objects().isEmpty)
+        for (id, source) in inputs { #expect(try Data(contentsOf: source) == Data([UInt8(id)])) }
+    }
+
+    @Test func phaseTwoMigrationPreservesEnvelopesAndBothAccessRoutes() async throws {
+        defer { cleanup() }
+        // The previous format was a single authenticated property list with inline payloads.
+        struct Legacy: Encodable {
+            let catalog: Data
+            let resources: [Int: Data]
+        }
+        let resources = [1: Data([0]), 2: Data(repeating: 7, count: StreamResource.chunkSize + 3)]
+        let payload = try PropertyListEncoder().encode(Legacy(catalog: catalog, resources: resources))
+        let device = try InstallationSalt(service: service).read(allowEnrollment: true)
+        let id = UUID()
+        let salt = try VaultCrypto.random(16)
+        let keys = try VaultCrypto.random(64)
+        let prefix = Data([1]) + Data(id.uuidString.utf8) + salt
+        let first = try VaultCrypto.seal(keys, using: VaultCrypto.patternKey(pattern, salt: device),
+                                        context: Data("pattern".utf8) + prefix)
+        let second = try VaultCrypto.seal(keys, using: VaultCrypto.recoveryKey(words, salt: salt),
+                                         context: Data("recovery".utf8) + prefix)
+        let header = prefix + first + second
+        let size = withUnsafeBytes(of: UInt32(payload.count + 60).bigEndian) { Data($0) }
+        let encrypted = try VaultCrypto.seal(payload, using: SymmetricKey(data: keys.prefix(32)),
+                                            context: Data("catalog".utf8) + header + size)
+        var bytes = header + encrypted
+        bytes.append(contentsOf: SHA256.hash(data: bytes))
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let slot = root.appending(path: id.uuidString)
+        try bytes.write(to: slot)
+        let store = launch()
+        try await store.verifyRecovery(words: words)
+        #expect(try Data(contentsOf: slot) == bytes)
+        let reopened = try await store.unlock(pattern: pattern)
+        try await verify(resources, in: store, using: reopened)
+        let migrated = try Data(contentsOf: slot)
+        #expect(migrated.starts(with: header) && migrated.count < 4096)
+        let revisions = try Set(objects())
+        #expect(revisions.count == 2)
+        let recovered = try await store.recover(words: words, newPattern: alternate)
+        try await verify(resources, in: store, using: recovered)
+        #expect(try Set(objects()) == revisions)
     }
 }

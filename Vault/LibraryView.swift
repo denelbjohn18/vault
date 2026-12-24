@@ -4,7 +4,6 @@ struct LibraryView: View {
     let tab: LibraryTab
     let library: SampleLibrary
     private var samples: [Int] { library.samples }
-    private var originals: [Int: Data] { library.originals }
     private var favorites: Set<Int> { library.favorites }
     private var folders: [String: [Int]] { library.folders }
     private var hideFilenames: Bool { library.hideFilenames }
@@ -75,7 +74,7 @@ struct LibraryView: View {
             case .select(let ids): select(ids)
             case .move: folderList(moving: true)
             case .export(let ids):
-                ExportReview(ids: ids, originals: originals, close: back)
+                ExportReview(ids: ids, library: library, close: back)
             case .viewer(let ids, let index):
                 SampleViewer(ids: ids, library: library, index: index, back: back, export: { open(.export([$0])) })
             }
@@ -181,7 +180,7 @@ struct LibraryView: View {
                         open(.viewer(scope, index))
                     }
                 } label: {
-                    originalImage(originals[id])
+                    StoredImage(library: library, id: id)
                         .clipShape(.rect(cornerRadius: 10))
                         .overlay(alignment: selecting ? .topTrailing : .bottomTrailing) {
                             Group {
@@ -286,7 +285,7 @@ struct LibraryView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
                                 if let first = files.first {
-                                    originalImage(originals[first], mode: .fill)
+                                    StoredImage(library: library, id: first, mode: .fill)
                                 } else {
                                     Image("scene-file-search").resizable().scaledToFit()
                                 }
@@ -355,13 +354,33 @@ private func chip(_ title: String, size: CGFloat = 13, selected: Bool = false, a
     .accessibilityAddTraits(selected ? .isSelected : [])
 }
 
-@MainActor @ViewBuilder
-private func originalImage(_ data: Data?, mode: ContentMode = .fit) -> some View {
-    if let data, let image = UIImage(data: data) {
-        Image(uiImage: image).resizable().aspectRatio(1, contentMode: mode)
-    } else {
-        Color.white.aspectRatio(1, contentMode: mode)
-            .overlay { icon("warning").accessibilityLabel("Original unavailable") }
+private struct StoredImage: View {
+    let library: SampleLibrary
+    let id: Int
+    var mode: ContentMode = .fit
+    @State private var decoded: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let decoded {
+                Image(uiImage: decoded).resizable().aspectRatio(1, contentMode: mode)
+            } else {
+                Color.white.aspectRatio(1, contentMode: mode).overlay {
+                    if failed { icon("warning").accessibilityLabel("Original unavailable") }
+                    else { ProgressView() }
+                }
+            }
+        }
+        .task(id: id) {
+            decoded = nil
+            failed = false
+            let data = try? await library.original(id)
+            guard !Task.isCancelled else { return }
+            decoded = data.flatMap { UIImage(data: $0) }
+            failed = decoded == nil
+        }
+        .onDisappear { decoded = nil }
     }
 }
 
@@ -369,7 +388,6 @@ private struct SampleViewer: View {
     let ids: [Int]
     let library: SampleLibrary
     @State var index: Int
-    private var originals: [Int: Data] { library.originals }
     private var hideFilenames: Bool { library.hideFilenames }
     let back: () -> Void
     let export: (Int) -> Void
@@ -398,7 +416,7 @@ private struct SampleViewer: View {
                 .overlay {
                     TabView(selection: $index) {
                         ForEach(ids.indices, id: \.self) { position in
-                            originalImage(originals[ids[position]])
+                            StoredImage(library: library, id: ids[position])
                                 .accessibilityLabel(name(ids[position])).tag(position)
                         }
                     }
@@ -417,7 +435,7 @@ private struct SampleViewer: View {
             HStack(spacing: 4) {
                 ForEach(ids.indices, id: \.self) { position in
                     Button { index = position } label: {
-                        originalImage(originals[ids[position]])
+                        StoredImage(library: library, id: ids[position])
                             .frame(maxWidth: 37).clipShape(.rect(cornerRadius: 5))
                             .overlay {
                                 if position == index {

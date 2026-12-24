@@ -1,0 +1,115 @@
+import Darwin
+import Foundation
+
+struct StorageFiles {
+    let root: URL
+
+    func slot(_ vault: UUID) -> URL { root.appending(path: vault.uuidString) }
+    private func directory(_ vault: UUID) -> URL { root.appending(path: vault.uuidString + ".objects") }
+    func object(_ vault: UUID, _ revision: UUID) -> URL {
+        directory(vault).appending(path: revision.uuidString)
+    }
+
+    private func marker(_ vault: UUID, _ revision: UUID) -> URL {
+        directory(vault).appending(path: revision.uuidString + ".pending")
+    }
+
+    private func protect(_ path: URL) throws {
+        var url = path
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
+    }
+
+    private func prepare(_ directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
+                                                attributes: [.protectionKey: FileProtectionType.complete])
+        let values = try directory.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink != true else { throw StoreError.corrupt }
+        try protect(directory)
+    }
+
+    // Other instances must never interpret live staging as a crashed writer.
+    func exclusive<T>(_ work: () throws -> T) throws -> T {
+        try prepare(root)
+        let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard fd >= 0 else { throw StoreError.unavailable }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw StoreError.unavailable }
+        defer { flock(fd, LOCK_UN) }
+        return try work()
+    }
+
+    func ids(allowDamagedSiblings: Bool = false) throws -> [UUID] {
+        var vaults: [UUID] = []
+        var objectFolders = Set<UUID>()
+        for name in try FileManager.default.contentsOfDirectory(atPath: root.path) {
+            if let id = Self.uuid(name, suffix: ".objects") {
+                objectFolders.insert(id)
+                continue
+            }
+            if Self.uuid(name, suffix: ".stage") != nil {
+                // A stage is never the commit point, including the older single-file format.
+                try removeFile(root.appending(path: name))
+                continue
+            }
+            guard let id = Self.uuid(name, suffix: "") else { throw StoreError.corrupt }
+            vaults.append(id)
+        }
+        // Missing metadata must never turn remaining ciphertext into an apparently fresh install.
+        if (!allowDamagedSiblings || vaults.isEmpty) && !objectFolders.isSubset(of: vaults) {
+            throw StoreError.corrupt
+        }
+        return vaults
+    }
+
+    private static func uuid(_ name: String, suffix: String) -> UUID? {
+        guard name.hasSuffix(suffix), let id = UUID(uuidString: String(name.dropLast(suffix.count))),
+              name == id.uuidString + suffix else { return nil }
+        return id
+    }
+
+    private func removeFile(_ url: URL) throws {
+        // Never recurse into a directory or follow a link during cleanup.
+        guard unlink(url.path) == 0 || errno == ENOENT else { throw StoreError.unavailable }
+    }
+
+    func newStage(_ bytes: Data) throws -> URL {
+        let url = root.appending(path: UUID().uuidString + ".stage")
+        try write(bytes, to: url)
+        return url
+    }
+
+    private func write(_ bytes: Data, to url: URL) throws {
+        try bytes.write(to: url, options: [.completeFileProtection, .withoutOverwriting])
+        try protect(url)
+        let output = try FileHandle(forWritingTo: url)
+        defer { try? output.close() }
+        try output.synchronize()
+    }
+
+    func stage(vault: UUID, id: Int, input: ResourceInput,
+               check: () throws -> Void) throws -> StreamResource {
+        try prepare(directory(vault))
+        return try StreamResource(vault: vault, id: id, source: input, destination: { revision in
+            let dest = object(vault, revision)
+            guard !FileManager.default.fileExists(atPath: dest.path) else { throw StoreError.corrupt }
+            try write(Data(), to: marker(vault, revision))
+            try Data().write(to: dest, options: [.completeFileProtection, .withoutOverwriting])
+            try protect(dest)
+            return dest
+        }, check: check)
+    }
+
+    /// Only the authenticated, published catalog decides ownership. Unmarked objects stay untouched.
+    func reconcile(_ vault: UUID, references: Set<UUID>) throws {
+        let folder = directory(vault)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        try prepare(folder)
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+            guard let revision = Self.uuid(name, suffix: ".pending") else { continue }
+            if !references.contains(revision) { try removeFile(object(vault, revision)) }
+            try removeFile(marker(vault, revision))
+        }
+    }
+}

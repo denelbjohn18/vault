@@ -14,23 +14,45 @@ struct VaultHandle: Equatable, Sendable {
 struct OpenedVault: Sendable {
     let handle: VaultHandle
     let catalog: Data
-    let resources: [Int: Data]
+    let lengths: [Int: UInt64]
 }
 
-// shortcut: One bounded snapshot for synthetic media, switch to streaming before user imports.
 private struct Snapshot: Codable, Equatable {
     let catalog: Data
-    let resources: [Int: Data]
+    var objects: [Int: StreamResource] = [:]
+    var legacy: [Int: Data]?
+
+    // Keep both v1 credential envelopes valid during migration, including the one we didn't use.
+    private static let magic = Data([0x56, 0x4c, 0x54, 2])
+    private enum CodingKeys: String, CodingKey { case catalog, objects }
+    private struct Legacy: Decodable {
+        let catalog: Data
+        let resources: [Int: Data]
+    }
+
+    var revisions: Set<UUID> { Set(objects.values.map(\.revision)) }
+
+    static func decode(_ bytes: Data) throws -> Snapshot {
+        let decoder = PropertyListDecoder()
+        if bytes.starts(with: Self.magic) {
+            let value = try decoder.decode(Self.self, from: bytes.dropFirst(Self.magic.count))
+            guard value.objects.count <= 128, value.revisions.count == value.objects.count,
+                  value.objects.values.allSatisfy(\.valid) else { throw StoreError.corrupt }
+            return value
+        }
+        let old = try decoder.decode(Legacy.self, from: bytes)
+        guard old.resources.count <= 128 else { throw StoreError.corrupt }
+        return Snapshot(catalog: old.catalog, legacy: old.resources)
+    }
 
     func encoded() throws -> Data {
-        let limit = 16 * 1024 * 1024
-        guard resources.count <= 128, catalog.count <= limit else { throw StoreError.tooLarge }
-        var remaining = limit - catalog.count
-        for bytes in resources.values {
-            guard bytes.count <= remaining else { throw StoreError.tooLarge }
-            remaining -= bytes.count
-        }
-        return try PropertyListEncoder().encode(self)
+        guard legacy == nil, objects.count <= 128, catalog.count <= 16 * 1024 * 1024
+        else { throw StoreError.tooLarge }
+        return try Self.magic + PropertyListEncoder().encode(self)
+    }
+
+    func opened(_ handle: VaultHandle) -> OpenedVault {
+        OpenedVault(handle: handle, catalog: catalog, lengths: objects.mapValues(\.length))
     }
 }
 
@@ -101,7 +123,7 @@ private struct Slot {
     func snapshot(using master: SymmetricKey) throws -> Snapshot {
         do {
             let plain = try VaultCrypto.open(body, using: master, context: catalogContext(length: body.count))
-            return try PropertyListDecoder().decode(Snapshot.self, from: plain)
+            return try Snapshot.decode(plain)
         } catch {
             throw StoreError.corrupt
         }
@@ -120,6 +142,7 @@ actor OfflineStore {
         let id: UUID
         let master: SymmetricKey
         let digest: Data
+        let objects: [Int: StreamResource]
     }
 
     private struct State {
@@ -128,12 +151,12 @@ actor OfflineStore {
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
-    private let root: URL
+    private let files: StorageFiles
     private let salt: InstallationSalt
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "OfflineVaults"),
          service: String = "com.vault.offline.v1") {
-        self.root = root
+        files = StorageFiles(root: root)
         salt = InstallationSalt(service: service)
     }
 
@@ -159,28 +182,11 @@ actor OfflineStore {
     }
 
     func hasVaults() throws -> Bool {
-        try !ids().isEmpty
-    }
-
-    private func ids() throws -> [UUID] {
-        do {
-            return try FileManager.default.contentsOfDirectory(atPath: root.path).compactMap { name in
-                if name.hasSuffix(".stage"), UUID(uuidString: String(name.dropLast(6))) != nil { return nil }
-                guard let id = UUID(uuidString: name), id.uuidString == name else { throw StoreError.corrupt }
-                return id
-            }
-        } catch let error as NSError where error.domain == NSCocoaErrorDomain
-            && error.code == CocoaError.fileReadNoSuchFile.rawValue {
-            return []
-        } catch let error as StoreError {
-            throw error
-        } catch {
-            throw StoreError.unavailable
-        }
+        try perform { try !files.ids(allowDamagedSiblings: true).isEmpty }
     }
 
     private func load(_ id: UUID) throws -> Slot {
-        try Slot(at: root.appending(path: id.uuidString), id: id)
+        try Slot(at: files.slot(id), id: id)
     }
 
     private enum Credential {
@@ -196,11 +202,17 @@ actor OfflineStore {
         var master: SymmetricKey { SymmetricKey(data: keys.prefix(32)) }
     }
 
-    private func match(_ credential: Credential, handle: VaultHandle) throws -> Match? {
+    private func match(_ credential: Credential, handle: VaultHandle, reading: Bool = false) throws -> Match? {
         var result: Match?
-        for id in try ids() {
+        var skippedDamage = false
+        for id in try files.ids(allowDamagedSiblings: reading) {
             try check(handle)
-            let slot = try load(id)
+            let slot: Slot
+            do { slot = try load(id) }
+            catch StoreError.corrupt where reading {
+                skippedDamage = true
+                continue
+            }
             let key: SymmetricKey
             let byWords: Bool
             switch credential {
@@ -217,11 +229,12 @@ actor OfflineStore {
             }
         }
         try check(handle)
+        if result == nil && skippedDamage { throw StoreError.corrupt }
         return result
     }
 
     private func perform<T>(_ work: () throws -> T) throws -> T {
-        do { return try work() }
+        do { return try files.exclusive(work) }
         catch let error as StoreError { throw error }
         catch { throw StoreError.unavailable }
     }
@@ -239,13 +252,13 @@ actor OfflineStore {
             try check(handle)
             let keys: Data
             var slot: Slot
-            let snapshot: Snapshot
+            var snapshot: Snapshot
             let recoveryKey: SymmetricKey
             if let catalog {
                 guard try match(.words(words), handle: handle) == nil else { throw StoreError.duplicateWords }
                 slot = try Slot()
                 keys = try VaultCrypto.random(64)
-                snapshot = Snapshot(catalog: catalog, resources: [:])
+                snapshot = Snapshot(catalog: catalog)
                 recoveryKey = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
             } else {
                 guard let found = try match(.words(words), handle: handle) else { throw StoreError.noMatch }
@@ -256,16 +269,17 @@ actor OfflineStore {
             }
             try check(handle)
             // Only a verified recovery can enroll a missing salt over existing slots.
-            let deviceSalt = try salt.read(allowEnrollment: catalog == nil || !hasVaults())
+            let deviceSalt = try salt.read(allowEnrollment: catalog == nil || files.ids().isEmpty)
             let patternKey = try VaultCrypto.patternKey(pattern, salt: deviceSalt)
             guard try match(.pattern(patternKey), handle: handle) == nil else { throw StoreError.duplicatePattern }
+            try prepare(&snapshot, vault: slot.id, handle: handle)
             try slot.wrap(keys, patternKey: patternKey, recoveryKey: catalog == nil ? nil : recoveryKey)
             let master = SymmetricKey(data: keys.prefix(32))
             try commit(slot, snapshot, master, handle) { staged in
                 guard try staged.unwrap(patternKey, byWords: false) == keys,
                       try staged.unwrap(recoveryKey, byWords: true) == keys else { throw StoreError.corrupt }
             }
-            return OpenedVault(handle: handle, catalog: snapshot.catalog, resources: snapshot.resources)
+            return snapshot.opened(handle)
         }
     }
 
@@ -276,12 +290,18 @@ actor OfflineStore {
     private func authenticate(_ pattern: [Int], handle: VaultHandle) throws -> OpenedVault {
         try perform {
             try check(handle)
-            guard try hasVaults() else { throw StoreError.noMatch }
+            guard try !files.ids(allowDamagedSiblings: true).isEmpty else { throw StoreError.noMatch }
             let key = try VaultCrypto.patternKey(pattern, salt: salt.read(allowEnrollment: false))
-            guard let found = try match(.pattern(key), handle: handle) else { throw StoreError.noMatch }
-            let snapshot = try found.slot.snapshot(using: found.master)
-            try activate(found.slot, found.master, handle) {}
-            return OpenedVault(handle: handle, catalog: snapshot.catalog, resources: snapshot.resources)
+            guard let found = try match(.pattern(key), handle: handle, reading: true) else { throw StoreError.noMatch }
+            var snapshot = try found.slot.snapshot(using: found.master)
+            let migrating = snapshot.legacy != nil
+            try prepare(&snapshot, vault: found.slot.id, handle: handle)
+            if migrating {
+                try commit(found.slot, snapshot, found.master, handle) { _ in }
+            } else {
+                try activate(found.slot, found.master, snapshot, handle) {}
+            }
+            return snapshot.opened(handle)
         }
     }
 
@@ -294,56 +314,95 @@ actor OfflineStore {
         }
     }
 
-    func save(handle: VaultHandle, catalog: Data, resources: [Int: Data]) throws {
-        try perform {
-            try check(handle)
-            guard let session = state.withLock({ $0.session }) else { throw StoreError.locked }
-            let slot = try load(session.id)
-            guard slot.digest == session.digest else { throw StoreError.corrupt }
-            let snapshot = Snapshot(catalog: catalog, resources: resources)
-            try commit(slot, snapshot, session.master, handle) { _ in }
+    private func prepare(_ snapshot: inout Snapshot, vault: UUID, handle: VaultHandle) throws {
+        try check(handle)
+        try files.reconcile(vault, references: snapshot.revisions)
+        if let legacy = snapshot.legacy {
+            for (id, bytes) in legacy {
+                try check(handle)
+                snapshot.objects[id] = try files.stage(vault: vault, id: id, input: .legacy(bytes)) {
+                    try check(handle)
+                }
+            }
+            snapshot.legacy = nil
         }
     }
 
-    private func excludeFromBackup(_ url: URL) throws {
-        var target = url
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try target.setResourceValues(values)
+    private func current(_ handle: VaultHandle) throws -> Session {
+        try state.withLock {
+            guard !Task.isCancelled, $0.handle == handle, let session = $0.session else {
+                throw StoreError.locked
+            }
+            return session
+        }
+    }
+
+    func read(handle: VaultHandle, id: Int, range: Range<UInt64>) throws -> Data {
+        let session = try current(handle)
+        guard let object = session.objects[id] else { throw StoreError.corrupt }
+        do {
+            return try object.read(from: files.object(session.id, object.revision), vault: session.id,
+                                   id: id, range: range) { try check(handle) }
+        } catch let error as StoreError { throw error }
+        catch { throw StoreError.unavailable }
+    }
+
+    enum WriteStep: Sendable { case chunk, resourceVerified, catalogVerified }
+
+    @discardableResult
+    func save(handle: VaultHandle, catalog: Data, adding: [Int: URL] = [:],
+              progress: @Sendable (WriteStep) throws -> Void = { _ in }) throws -> [Int: UInt64] {
+        try perform {
+            let session = try current(handle)
+            let slot = try load(session.id)
+            guard slot.digest == session.digest else { throw StoreError.corrupt }
+            guard catalog.count <= 16 * 1024 * 1024, session.objects.count + adding.count <= 128
+            else { throw StoreError.tooLarge }
+            var next = Snapshot(catalog: catalog, objects: session.objects)
+            try prepare(&next, vault: session.id, handle: handle)
+            for id in adding.keys.sorted() {
+                try check(handle)
+                guard let url = adding[id], url.isFileURL, next.objects[id] == nil else {
+                    throw StoreError.corrupt
+                }
+                let input = try FileHandle(forReadingFrom: url)
+                defer { try? input.close() }
+                next.objects[id] = try files.stage(vault: slot.id, id: id, input: .file(input)) {
+                    try progress(.chunk)
+                    try check(handle)
+                }
+                try progress(.resourceVerified)
+            }
+            try commit(slot, next, session.master, handle) { _ in try progress(.catalogVerified) }
+            return next.objects.mapValues(\.length)
+        }
     }
 
     private func commit(_ slot: Slot, _ snapshot: Snapshot, _ master: SymmetricKey,
                         _ handle: VaultHandle, verify: (Slot) throws -> Void) throws {
         let bytes = try slot.encode(snapshot, using: master)
         try check(handle)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
-                                                attributes: [.protectionKey: FileProtectionType.complete])
-        try excludeFromBackup(root)
-        let temp = root.appending(path: UUID().uuidString + ".stage")
-        defer { try? FileManager.default.removeItem(at: temp) }
-        try bytes.write(to: temp, options: [.completeFileProtection, .withoutOverwriting])
-        try excludeFromBackup(temp)
-        let file = try FileHandle(forWritingTo: temp)
-        try file.synchronize()
-        try file.close()
+        let temp = try files.newStage(bytes)
         let staged = try Slot(at: temp, id: slot.id)
         guard staged.digest == bytes.suffix(32), try staged.snapshot(using: master) == snapshot else {
             throw StoreError.corrupt
         }
         try verify(staged)
-        let target = root.appending(path: slot.id.uuidString)
-        try activate(staged, master, handle) {
+        let target = files.slot(slot.id)
+        try activate(staged, master, snapshot, handle) {
             guard rename(temp.path, target.path) == 0 else { throw StoreError.unavailable }
         }
+        // Publication succeeded. If cleanup is interrupted the next authenticated open retries it.
+        try? files.reconcile(slot.id, references: snapshot.revisions)
     }
 
     // The last generation check and same-directory rename linearize with synchronous lock().
-    private func activate(_ slot: Slot, _ master: SymmetricKey, _ handle: VaultHandle,
+    private func activate(_ slot: Slot, _ master: SymmetricKey, _ snapshot: Snapshot, _ handle: VaultHandle,
                           publish: @Sendable () throws -> Void) throws {
         try state.withLock {
             guard !Task.isCancelled, $0.handle == handle else { throw StoreError.locked }
             try publish()
-            $0.session = Session(id: slot.id, master: master, digest: slot.digest)
+            $0.session = Session(id: slot.id, master: master, digest: slot.digest, objects: snapshot.objects)
         }
     }
 }

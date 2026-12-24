@@ -55,7 +55,7 @@ struct VaultSessionTests {
         }
         #expect(changed)
         session.lock()
-        #expect(library.originals.isEmpty && library.samples.isEmpty)
+        #expect(library.lengths.isEmpty && library.samples.isEmpty)
 
         let reopened = launch()
         #expect(reopened.hideTrail)
@@ -73,7 +73,7 @@ struct VaultSessionTests {
         #expect(restored.folders["Trip"] == [10, 11])
         #expect(restored.favorites == [10] && restored.hideFilenames)
         let review = ExportSession()
-        review.review([10], originals: restored.originals)
+        review.review([10], originals: [10: try await restored.original(10)])
         let file = try #require(review.files.first)
         let source = try #require(Bundle.main.url(forResource: "fixture-10", withExtension: "png"))
         let exported = try file.original()
@@ -116,7 +116,7 @@ struct VaultSessionTests {
 
     @Test func invalidCatalogCannotPublishAPartialLibrary() {
         let catalog = LibraryCatalog(samples: [1, 2], favorites: [3])
-        #expect(throws: StoreError.corrupt) { try catalog.validate(resources: [:]) }
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resourceIDs: []) }
     }
 
     @Test func approvedAssetsLoadOnDevice() {
