@@ -36,4 +36,12 @@ The actual first-sharing date is the only unconditional factual placeholder. Do 
 - [Rome I, Article 6](https://eur-lex.europa.eu/eli/reg/2008/593/2008-07-24/eng): a choice of law cannot remove applicable mandatory consumer protections.
 - [ImprovMX privacy policy](https://improvmx.com/transparency/privacy-policy/) and [Google privacy policy](https://policies.google.com/privacy): provider handling and processing outside the user's country. Their policies do not by themselves establish the publisher's transfer compliance.
 
-No files were published, no mailbox settings were changed and no application code was changed as part of this drafting pass.
+## Documentation and hosting handoff
+
+The open-source preparation now includes project attribution, an explicit license-scope map, reserved branding, private security reporting, contributor guidance, issue and pull-request templates, and an Unreleased changelog. No production version or tag is declared. The Apache license text remains unmodified.
+
+Public policy copies are prepared for **https://denelbjohn.in/privacy** and **https://denelbjohn.in/terms** on the existing portfolio website. See [web publication](web-publication.md) for the exact source and deployment procedure. Publishing a page is not first app distribution, a production-readiness claim or legal approval. Both documents retain their future effective date and development-draft status until the first-sharing facts and review are complete.
+
+Terms now explain acceptance and conditionally supplement Apple's Standard EULA for an App Store download. They do not declare an App Store release or reduce Apache rights. The privacy draft includes a conditional Indian grievance response period, nomination route and incident-notification statement. Those paragraphs do not settle all DPDP applicability, retention, language, operational or worldwide obligations.
+
+The [support procedure](support-process.md) is ready for a synthetic rehearsal, not marked as tested. The website must disclose hosting separately from the offline app. No mailbox configuration is changed by this documentation work.

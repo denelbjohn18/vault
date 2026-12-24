@@ -8,6 +8,12 @@
 
 Vault is developed and published by **Denel B John**, an independent developer in India. Contact **vault@denelbjohn.in** with questions. These terms describe use of the official app. The [privacy policy](privacy.md) explains how the app and support correspondence are handled.
 
+## Agreement and distribution
+
+By choosing to use the official app after these terms are made available, you agree to them to the extent permitted by applicable law. If you do not agree, do not use the official app. This is not consent to unrelated processing of your personal information and does not restrict the Apache rights in the source code.
+
+If you obtain Vault through Apple's App Store, [Apple's Standard End User License Agreement](https://www.apple.com/legal/internet-services/itunes/dev/stdeula/) applies to that download unless a different agreement is expressly supplied with it. These terms supplement that agreement for the official app; they do not replace it or override mandatory rights. This paragraph does not mean Vault is currently available on the App Store.
+
 ## Age, availability and price
 
 Vault is intended for people aged **18 and over**, worldwide. You must be at least 18 to use the official app and legally able to agree to these terms where you live. Availability depends on the distribution method and applicable law; it is not a promise of availability in every country or on every device.

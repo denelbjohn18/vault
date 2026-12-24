@@ -62,16 +62,16 @@ You’ll need a Mac with Xcode to run this project. You can try it on a simulate
 2. Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode. Choose **Vault** and an iPhone or iPad simulator at the top.
 3. Press **⌘R** to run. Press **⌘U** to run the automated tests.
 
-[Privacy and deletion](docs/legal/privacy.md) · [Preview terms](docs/legal/terms.md) · [Credits and licenses](docs/legal/notices.md)
+[Privacy policy](https://denelbjohn.in/privacy) · [Terms of use](https://denelbjohn.in/terms) · [Credits and licenses](docs/legal/notices.md)
 
 ## License
 
-Vault’s code is open source under the [Apache License 2.0](LICENSE). You can build on it, change it and sell your own app. Use your own name, logo and characters for your release. The [Vault brand and mascots](BRANDING.md) are reserved separately.
+Vault’s code is open source under the [Apache License 2.0](LICENSE). You can build on it, change it and sell your own app. Use your own name, logo and characters for your release. The [Vault brand and mascots](BRANDING.md) are reserved separately. See the [folder-by-folder license scope](docs/legal/notices.md) and [project attribution](NOTICE).
 
 <details>
 <summary><strong>For contributors and reviewers</strong></summary>
 
-Start with the [offline guide](docs/offline-vault.md) or [test a backup](docs/reviews/portable-backups.md). Include the relevant [checklist item](docs/backlog.md) and steps to reproduce your results. Use the bundled samples. Keep private pictures, recovery words, device identifiers and signing materials out of issues and commits.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), check the [changelog](CHANGELOG.md), and use [SECURITY.md](SECURITY.md) for private security reports. Start with the [offline guide](docs/offline-vault.md) or [test a backup](docs/reviews/portable-backups.md). Include the relevant [checklist item](docs/backlog.md) and steps to reproduce your results. Use the bundled samples. Keep private pictures, recovery words, device identifiers and signing materials out of issues and commits.
 
 | Explore | Guides |
 | --- | --- |
