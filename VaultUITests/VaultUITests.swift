@@ -83,14 +83,19 @@ final class VaultUITests: XCTestCase {
         let cancel = buttons["Cancel"].firstMatch
         let ready = buttons.matching(NSPredicate(format: "label IN %@", ["Cancel", "Save"])).firstMatch
         XCTAssertTrue(ready.waitForExistence(timeout: 90))
-        for _ in 0..<6 {
-            if cancel.waitForExistence(timeout: 2) { break }
-            let back = buttons["BackButton"].firstMatch
-            if !back.exists { break }
-            back.tap()
+        let back = buttons["BackButton"].firstMatch
+        // On a cold launch Files can briefly show Cancel, then restore a nested folder.
+        // Re-evaluate both controls through that transition and tap only a stable target.
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            if cancel.waitForExistence(timeout: 2), cancel.isHittable,
+               cancel.waitForExistence(timeout: 2), cancel.isHittable {
+                cancel.tap()
+                return
+            }
+            if back.exists && back.isHittable { back.tap() }
         }
-        XCTAssertTrue(cancel.waitForExistence(timeout: 30))
-        cancel.tap()
+        XCTFail("Files never exposed a usable Cancel button or returned to Browse.")
     }
 
     private func startFileBackup() {
