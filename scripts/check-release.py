@@ -130,6 +130,8 @@ def check(archive, development_signed=False, require_final=False):
         require((root / "Vault/Originals" / fixture).read_bytes() == (app / fixture).read_bytes(),
                 f"archived practice original changed: {fixture}")
     for path in app.rglob("*"):
+        require(path.name.casefold() not in {"publication-review.md", "release-checklist.md"},
+                "internal publication notes in the app bundle")
         require(not path.name.startswith("VaultTest") and
                 path.suffix.lower() not in (".vaultbackup", ".xctest", ".xcresult", ".p8", ".p12"),
                 "test data, archive or private signing material in the app bundle")

@@ -40,7 +40,9 @@ struct PrivacyNotice: View {
                     if page == .license {
                         Text(verbatim: line).font(.dm(15))
                     } else if line.hasPrefix("#") {
-                        Text(String(line.drop(while: { $0 == "#" || $0 == " " })))
+                        let heading = String(line.drop(while: { $0 == "#" || $0 == " " }))
+                        Text(heading)
+                            .accessibilityIdentifier(index == 0 ? "notice.\(page.rawValue)" : heading)
                             .font(.dm(index == 0 ? 28 : 19, .bold))
                             .accessibilityAddTraits(.isHeader)
                             .padding(.top, 6)

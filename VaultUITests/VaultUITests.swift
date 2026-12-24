@@ -469,12 +469,12 @@ final class VaultUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
         app.launch()
         tap("welcome.privacy")
-        expectText("Vault privacy and deletion")
+        expectText("notice.privacy.md")
         expectText("What stays on your device")
         tap("View terms")
-        expectText("Terms for trying Vault")
+        expectText("notice.terms.md")
         tap("Back to privacy")
-        expectText("Vault privacy and deletion")
+        expectText("notice.privacy.md")
         tap("Close privacy notice")
         XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 12))
         app.terminate()
@@ -484,19 +484,19 @@ final class VaultUITests: XCTestCase {
         finishFirstImport()
         tap("Settings")
         tap("Privacy and deletion")
-        expectText("Vault privacy and deletion")
+        expectText("notice.privacy.md")
         tap("View terms")
-        expectText("Terms for trying Vault")
+        expectText("notice.terms.md")
         tap("Code license")
         expectText("Apache License 2.0")
         tap("Back to terms")
         tap("Branding policy")
-        expectText("Vault branding")
+        expectText("notice.BRANDING.md")
         tap("Back to terms")
         tap("Back to privacy")
-        expectText("Vault privacy and deletion")
+        expectText("notice.privacy.md")
         let done = app.buttons["Done"]
-        for _ in 0..<12 {
+        for _ in 0..<32 {
             if done.exists && done.isHittable { break }
             app.swipeUp()
         }
