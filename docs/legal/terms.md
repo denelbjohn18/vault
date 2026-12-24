@@ -1,12 +1,59 @@
-# Terms for trying Vault
+# Vault terms of use
 
-**Draft for the offline development preview.** These terms describe use of the app. They do not grant a license to its source code.
+**Effective date:** These terms will take effect when the developer first shares Vault with another person.
 
-- **Use replaceable material.** This is experimental software. You can use bundled samples, selected photos, videos, Live Photos, files, folders and camera captures. Use a fresh pattern. Keep important originals elsewhere. A temporary development installation can expire or stop working.
-- **You control your copies.** Only use content you have the right to use. You retain your rights in your own content. Respect other people’s privacy when sharing files.
-- **Choose what to record and export.** You are responsible for permission to record people and places. Choose silent video if you do not want microphone audio. Finish import before leaving the app. Interrupted recordings can be lost. Exported originals are unencrypted and can include names, location, device details and sound.
-- **Keep the backup and words separate.** Anyone with both can read the saved copy. Changing your pattern won’t revoke that access. There is no developer reset service. Losing both ways to unlock a vault can make the files inaccessible.
-- **Test before deleting.** A rehearsal checks readability and a sample restore. It cannot establish that you chose the newest backup or that a drive will work later. Restore on another device and check your originals before deleting anything. Providers you select in Files have their own terms.
-- **Expect changes.** The preview may contain errors, and a later build might not read every older backup. To the extent permitted by law, it comes without a guarantee of uninterrupted operation or recovery. Your mandatory consumer rights remain intact.
+**Draft for the offline development preview.** Independent legal review is pending. Use replaceable files while the app is in development.
 
-Vault is made by an independent developer in India. For questions, contact **vault@denelbjohn.in**. See the [privacy notice](privacy.md) before sending any information. The publisher’s full legal name, effective date and legal review are pending.
+## Who provides Vault
+
+Vault is developed and published by **Denel B John**, an independent developer in India. Contact **vault@denelbjohn.in** with questions. These terms describe use of the official app. The [privacy policy](privacy.md) explains how the app and support correspondence are handled.
+
+## Age, availability and price
+
+Vault is intended for people aged **18 and over**, worldwide. You must be at least 18 to use the official app and legally able to agree to these terms where you live. Availability depends on the distribution method and applicable law; it is not a promise of availability in every country or on every device.
+
+Vault is **completely free to use**, with no subscriptions or paid features. Services you independently choose, such as a storage provider, may have their own charges and terms. Vault does not set those charges.
+
+## Open-source code and branding
+
+Vault's original code is available under the [Apache License 2.0](../../LICENSE). You may use, modify and redistribute that code as the license permits. These app terms do not replace or restrict the rights granted by that license, including its redistribution and commercial-use rights.
+
+The [Vault name, logo and mascots](../../BRANDING.md) are reserved separately. Third-party components retain their own licenses; see [credits and licenses](notices.md). This separation does not claim that the Vault name is a registered trademark.
+
+## Your files and responsibilities
+
+You retain your rights in your content. Saving a file in Vault does not give the developer ownership of it or permission to use it. Only store, record or share material you have the right to use, and respect other people's privacy and applicable law.
+
+Importing creates a copy; it does not remove the original from Photos, Files, another device or a cloud service. You are responsible for managing those copies and obtaining any permission needed to record people and places. Choose silent video if you do not want microphone audio. Finish an import before leaving the capture flow; interrupted recordings can be lost.
+
+## Unlocking, backups and exports
+
+Keep your unlock pattern and recovery words secure. There is no developer reset service. If you lose every way to unlock a vault, its files may become inaccessible. The developer cannot recover or remotely erase files held only on your device.
+
+Anyone with an encrypted backup and its recovery words can read that saved copy. Keep them separate. Changing a local pattern does not revoke access to an existing backup.
+
+Test backups before relying on them. A rehearsal checks readability and a sample restore; it cannot prove that the backup is the newest copy or that a drive will work later. Restore on another device and check your files before deleting important originals.
+
+Exported originals are **unencrypted** and can include filenames, location, device details and sound. Hiding a filename in Vault does not remove information embedded in a file. Storage services chosen through Files may synchronize or retain exported material under their own settings.
+
+## Development builds and limitations
+
+The current app is a development preview. Use bundled samples or other replaceable material and keep important originals elsewhere. A development installation can expire or stop working. Features can change, and compatibility with every older build or backup is not guaranteed.
+
+No app can guarantee that files will always be available or that a device cannot be compromised. To the extent permitted by law, Vault is provided as available, without a promise of uninterrupted operation, suitability for every purpose or successful recovery. These statements do not exclude liability or rights that applicable law does not allow to be excluded.
+
+## Support and stopping use
+
+**Denel B John** personally handles privacy requests and complaints through **vault@denelbjohn.in**. Privacy correspondence will be acknowledged within **7 calendar days**; full responses follow applicable legal deadlines. See the privacy policy for support-email handling and retention. This is not a guarantee of a particular bug fix, recovery result or ongoing support period.
+
+You can stop using Vault at any time. Before removing the app, verify backups and recovery words. Delete local app data, originals, exports and external backups separately as described in the privacy policy. Deleting the app does not delete copies held by other services or people.
+
+## Law, courts and your rights
+
+These terms are governed by **Indian law**. Subject to mandatory rights under applicable law, disputes relating to these terms are subject to the jurisdiction of the competent courts in **Mumbai, India**.
+
+If the law that applies to you gives you consumer protections, privacy rights or a right to bring proceedings in another court that cannot be waived, those rights remain available. These terms do not require you to give up those rights or prevent complaints to a competent regulator.
+
+## Changes to these terms
+
+Updated terms will identify their effective date. Any notice or agreement required by applicable law will be obtained when changes are made. Changes to these app terms do not withdraw rights already granted under the Apache License 2.0.
