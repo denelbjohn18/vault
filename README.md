@@ -1,35 +1,77 @@
-# Vault
+<p align="center">
+  <img src="Vault/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="88" alt="Vault app icon">
+</p>
 
-A proposed private photo and file library for iPhone and iPad. Each person gets an independent encrypted library and chooses what to back up, sync or share.
+<h1 align="center">Vault</h1>
+<p align="center"><strong>One pattern opens your photo library. A different pattern opens a different library.</strong></p>
+<p align="center">iPhone and iPad · Works offline · No Vault account</p>
 
-**Streaming storage preview** · Add bundled samples, reopen the app, and recover a vault with nine words. Vault now encrypts each original separately and checks it before publishing an import. Keep personal files and real credentials out of this experimental build. There is no backup or independent security signoff.
+Vault gives you separate, encrypted photo libraries on the same device. Draw your pattern to open one. Switch away and Vault locks when it goes into the background. Want a backup? Save an encrypted file somewhere you choose.
 
-![Vault on iPhone showing Welcome, import completion, Files and a shared invitation](docs/design/vault-ui/reference/overview.png)
+> **Try it with sample photos.** This preview comes with 12 pictures. It can’t import your camera roll yet. Use a new practice pattern and keep personal files out of the preview while independent security testing is pending.
 
-## Run the iOS app
+<p align="center">
+  <img src="docs/design/vault-ui/screens/01-welcome.png" width="30%" alt="Welcome to Vault">
+  <img src="docs/design/vault-ui/screens/02-create-pattern.png" width="30%" alt="A grid of dots for drawing your own pattern">
+  <img src="docs/design/vault-ui/screens/13-files.png" width="30%" alt="A photo library with filters and a grid of sample photos">
+</p>
+<p align="center"><em>Design previews of setup, your pattern and the library. The running app may look a little different.</em></p>
 
-Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode, select **Vault** and an iPhone simulator, then press **⌘R**. Choose **Begin**, draw a pattern with eight adjacent dots and two turns, and repeat it. Save all nine words in order, re-enter them and choose local storage. **Copy words** puts the phrase on this device’s clipboard for up to one minute. Finish setup before switching apps. Add two synthetic photos. Press **⌘U** to run the tests.
+## Why use Vault?
 
-[Try recovery and export](docs/offline-vault.md) · [Streaming format and device results](docs/reviews/streaming-storage.md) · [Architecture review](docs/reviews/security-architecture.md) · [Export review and limitations](docs/reviews/offline-export.md)
+[Apple’s Hidden album](https://support.apple.com/en-us/104987) is handy for keeping pictures out of your main photo feed. Vault is for people who want **separate libraries with their own keys**.
 
-The [Phase 1 guide](docs/phase-1.md) describes the preceding UI prototype. The [design audit](docs/reviews/phase-1-design-audit.md) maps all 74 requirements to the approved handoff.
+Imagine keeping surprise birthday plans in one library and a travel journal in another. Open the travel journal and you see just that trip. There’s no list of other vaults on the unlock screen.
 
-## Design and planning
+- **A separate lock for each library.** You choose a pattern for each vault. Its photos, folder names and favorites are encrypted together under that vault’s protection.
+- **A backup you can carry.** Save one vault to a file on an external drive. Restore it with its nine recovery words, even without the original phone.
+- **Room to check for yourself.** The [code](Vault) and [security review](docs/reviews/streaming-storage.md) are public. You can see what’s been tested and what still needs work.
 
-For the iPhone build, use the [approved UI handoff](docs/design/vault-ui/README.md). Open the [screen browser](docs/design/vault-ui/index.html) locally to explore 31 screens, 50 additional states and 21 flows. The [iPad layout](docs/design/tablet.png) is an earlier concept.
+## Try it in five minutes
 
-Read the [build plan](docs/build-plan.md), explore the [system diagram](docs/system.md), or pick a task from the [feature checklist](docs/backlog.md). GitHub renders the diagrams directly. No tools are required to read the plan.
+1. Tap **Begin**. Connect at least eight neighboring dots, turning twice. Draw the same pattern again.
+2. Write down the **nine recovery words** in order. Keep them somewhere private, away from the backup. Enter them again to finish setup.
+3. Tap **Add your first items**. Pick two sample photos. Tap the heart on one photo and put it in a folder.
+4. Tap **Lock now**. Draw your pattern again. Your folder and favorite should be right where you left them.
 
-| Area | Guides |
+## Save a backup or take a photo out?
+
+| I want to… | Choose | What I get |
+| --- | --- | --- |
+| Keep a whole vault safe | **Settings → Backup & restore → Save encrypted file** | A locked `.vaultbackup` file with the photos, folders and favorites. Enter the nine words when asked. |
+| Use one picture in another app | **Share → Export to Files** | A regular, **unencrypted** image. Anyone who can access the file can open it. |
+
+Choose **On My iPhone** or **On My iPad** to keep a copy local. A folder in Files may sync through its provider. If your only backup is on your phone, losing the phone can mean losing both copies.
+
+**Forgot your pattern?** Tap **Recover** and use the nine words to set a new pattern for a vault still on the device.
+
+**Starting on another device?** Tap **Restore a backup**, choose the file in Files, enter the words and tap **Verify backup**. Set a new pattern. Vault restores a separate library and leaves existing vaults in place. [Walk through a practice restore](docs/reviews/portable-backups.md).
+
+**The words alone can’t bring back deleted photos.** Anyone with both the backup and the words can open that copy. Changing your pattern won’t change a backup you already saved.
+
+## Get the preview
+
+You’ll need a Mac with Xcode to run this project. You can try it on a simulated iPhone or iPad without connecting a device.
+
+1. On GitHub, choose **Code → Download ZIP** and unzip the folder.
+2. Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode. Choose **Vault** and an iPhone or iPad simulator at the top.
+3. Press **⌘R** to run. Press **⌘U** to run the automated tests.
+
+[Privacy and deletion](docs/legal/privacy.md) · [Preview terms](docs/legal/terms.md) · [Credits and licenses](docs/legal/notices.md)
+
+## License
+
+Vault’s code is open source under the [Apache License 2.0](LICENSE). You can build on it, change it and sell your own app. Use your own name, logo and characters for your release. The [Vault brand and mascots](BRANDING.md) are reserved separately.
+
+<details>
+<summary><strong>For contributors and reviewers</strong></summary>
+
+Start with the [offline guide](docs/offline-vault.md) or [test a backup](docs/reviews/portable-backups.md). Include the relevant [checklist item](docs/backlog.md) and steps to reproduce your results. Use the bundled samples. Keep private pictures, recovery words, device identifiers and signing materials out of issues and commits.
+
+| Explore | Guides |
 | --- | --- |
-| Interface | [Frontend prototype](docs/design/vault-ui/tour.html) · [UI manifest](docs/design/vault-ui/manifest.json) · [iPad concept and design history](docs/design.md) |
-| Engineering | [Modules and stack](docs/architecture.md) · [Data flows](docs/flows.md) |
-| Local data | [Keys and recovery](docs/storage.md) · [Media pipeline](docs/media.md) |
-| Connected devices | [Backup, sync and sharing](docs/cloud.md) |
-| Testing | [Release and distribution](docs/release.md) |
+| Design | [Approved handoff](docs/design/vault-ui/README.md) · [Screen browser](docs/design/vault-ui/index.html) · [Interactive tour](docs/design/vault-ui/tour.html) · [Screen map](docs/design/vault-ui/manifest.json) · [iPad concept](docs/design/tablet.png) · [Design history](docs/design.md) |
+| Engineering | [Build plan](docs/build-plan.md) · [System diagram](docs/system.md) · [Architecture](docs/architecture.md) · [Flows](docs/flows.md) · [Storage](docs/storage.md) · [Media](docs/media.md) |
+| Reviews | [Design audit](docs/reviews/phase-1-design-audit.md) · [Security architecture](docs/reviews/security-architecture.md) · [Export limits](docs/reviews/offline-export.md) · [Release checklist](docs/release.md) · [Compliance checklist](docs/legal/release-checklist.md) |
 
-## First contribution
-
-Rehearse the offline photo round trip on signed test devices. Compare the saved Files output with its bundled PNG using the [offline guide](docs/offline-vault.md). Interrupt a write and verify that the last complete version survives.
-
-Include the checklist ID and verification steps in each pull request. Use synthetic fixtures only. Keep personal media, recovery words, device identifiers and signing materials out of commits and issues.
+</details>
