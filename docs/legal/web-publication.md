@@ -6,7 +6,7 @@ The public addresses are [denelbjohn.in/privacy](https://denelbjohn.in/privacy) 
 
 The app policy text lives in `docs/legal/privacy.md` and `docs/legal/terms.md` in this repository. The portfolio's `scripts/publish-vault-policies.py` generates static HTML from a clean, committed copy of these documents. Each page links its exact source commit. The source digest and commit are recorded in `vault-legal/source.json` in the portfolio. No policy content is fetched at runtime.
 
-The generated pages use local CSS and system fonts. They do not load the portfolio's JavaScript, music widget, analytics, contact forms or external font services. A separate website notice describes Vercel request handling; do not apply the app's offline/no-tracking statements to every page of the wider portfolio.
+The generated pages use local CSS, the approved Vault artwork and locally hosted DM Sans / Plus Jakarta Sans fonts. They do not load the portfolio's JavaScript, music widget, analytics, contact forms or external font services. A separate website notice describes Vercel request handling; do not apply the app's offline/no-tracking statements to every page of the wider portfolio.
 
 ## Update and verify
 
