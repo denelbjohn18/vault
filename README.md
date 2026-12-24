@@ -8,7 +8,7 @@
 
 Vault gives you separate, encrypted photo libraries on the same device. Draw your pattern to open one. Switch away and Vault locks when it goes into the background. Want a backup? Save an encrypted file somewhere you choose.
 
-> **Try it with sample photos.** This preview comes with 12 pictures. It can’t import your camera roll yet. Use a new practice pattern and keep personal files out of the preview while independent security testing is pending.
+> **Try it with sample photos.** This preview comes with 12 pictures. You can also [try imports](docs/reviews/media-imports.md) using replaceable photos, videos and files. Use a practice pattern and keep sensitive material out of the preview while independent security testing is pending.
 
 <p align="center">
   <img src="docs/design/vault-ui/screens/01-welcome.png" width="30%" alt="Welcome to Vault">
@@ -31,7 +31,7 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 
 1. Tap **Begin**. Connect at least eight neighboring dots, turning twice. Draw the same pattern again.
 2. Write down the **nine recovery words** in order. Keep them somewhere private, away from the backup. Enter them again to finish setup.
-3. Tap **Add your first items**. Pick two sample photos. Tap the heart on one photo and put it in a folder.
+3. Tap **Add your first items**. Choose **Bundled samples** and pick two photos. Tap the heart on one photo and put it in a folder.
 4. Tap **Lock now**. Draw your pattern again. Your folder and favorite should be right where you left them.
 
 ## Save a backup or take a photo out?
@@ -39,7 +39,7 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 | I want to… | Choose | What I get |
 | --- | --- | --- |
 | Keep a whole vault safe | **Settings → Backup & restore → Save encrypted file** | A locked `.vaultbackup` file with the photos, folders and favorites. Enter the nine words when asked. |
-| Use one picture in another app | **Share → Export to Files** | A regular, **unencrypted** image. Anyone who can access the file can open it. |
+| Use one picture in another app | **Share → Export to Files** | An **unencrypted** copy. A Live Photo produces a still and a video. Anyone with access to those files can open them. |
 
 Choose **On My iPhone** or **On My iPad** to keep a copy local. A folder in Files may sync through its provider. If your only backup is on your phone, losing the phone can mean losing both copies.
 

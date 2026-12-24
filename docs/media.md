@@ -1,6 +1,6 @@
 # Media and file pipeline
 
-This page describes the target feature set. See the [Phase 5 implementation and test guide](reviews/media-imports.md) for selected Photos and Files imports, original export and streaming backups.
+This page describes the target feature set. See the [Phase 5 implementation and test guide](reviews/media-imports.md) for current support and limits on Photos, camera capture, folder imports, original export and streaming backups.
 
 The [release history](https://vaultaire.app/whats-new/) defines the behavior to target. The Apple frameworks below are implementation choices for this product. The source app's exact media libraries are unknown.
 
