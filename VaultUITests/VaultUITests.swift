@@ -61,7 +61,8 @@ final class VaultUITests: XCTestCase {
         tap("export.viewer")
         tap("export.commit")
         let cancel = app.navigationBars.buttons["Cancel"].firstMatch
-        XCTAssertTrue(cancel.waitForExistence(timeout: 30))
+        // Files can present an empty sheet while its provider starts on a fresh simulator.
+        XCTAssertTrue(cancel.waitForExistence(timeout: 90))
         cancel.tap()
         expectText("export canceled.")
         tap("export.done")
