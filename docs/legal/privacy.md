@@ -1,6 +1,12 @@
-# Vault privacy and deletion
+# Vault privacy policy
 
-**Draft for the offline development preview.** Use replaceable files. Vault is made by an independent developer in India. The publisher’s legal name and the effective date are pending.
+**Effective date:** This notice will take effect when the developer first shares Vault with another person.
+
+**Draft for the offline development preview.** Use replaceable files. Vault is developed and published by **Denel B John**, an independent developer in India. Independent legal review is pending.
+
+## Who Vault is for
+
+Vault is intended for people aged **18 and over**, worldwide. People under 18 should not use the app. Vault does not collect dates of birth or verify ages. If you believe someone under 18 has sent personal information to the support address, contact the developer so it can be reviewed and handled under applicable law.
 
 ## What stays on your device
 
@@ -44,8 +50,40 @@ This preview has no per-item deletion control. To remove all local vaults, first
 
 Remove originals, exported files and backups separately wherever they were saved or synced. Check Recently Deleted and provider retention settings. Vault cannot recall copies someone else holds.
 
-## Diagnostics and contact
+## Support email and who receives it
 
-Email **vault@denelbjohn.in** for privacy questions or to request deletion of support correspondence. Vault cannot access or delete files on your device remotely. If you email the developer, the developer and mail providers receive your address and message. The support retention period is still under review.
+**Denel B John**, an independent developer in India, is responsible for the personal information handled for Vault support. Email **vault@denelbjohn.in** for support, privacy questions, complaints or requests about that information. Contacting support is optional; no email address is needed to use the app.
 
-Apple may handle diagnostics according to your device settings. Public issues are visible to everyone. Never send private files, words, patterns, backups, device identifiers or raw logs, even by email.
+If you email support, the developer receives your email address, any sender name, your message and any attachments you choose to send. Email systems also handle delivery information such as timestamps, sender and recipient addresses, and technical headers. This information is used to answer you, resolve the issue, handle follow-up questions and protect the support service from abuse. It is not used by the developer for advertising or sold to others.
+
+**ImprovMX** forwards messages sent to the support address to a **Google Gmail** mailbox managed by the developer. These providers process messages and delivery information as part of their services. Their own security, logging, backup and retention practices also apply. See the [ImprovMX privacy policy](https://improvmx.com/transparency/privacy-policy/) and [Google privacy policy](https://policies.google.com/privacy). The developer may also disclose necessary support records where required by law.
+
+The developer handles support in India. The email providers may process information in other countries, including the United States and countries in Europe. Sending support email is separate from storing files in Vault: neither provider receives your vault contents through the app. Do not attach private media or backups to an email.
+
+Where a legal basis is required, routine support handling relies on the developer's legitimate interest in answering correspondence you initiate and operating a secure support service, subject to your rights. Information may also be retained or disclosed to meet a legal obligation. Where applicable law requires consent for a particular activity, that consent must be obtained before the activity. An email is not permission to use your information for unrelated purposes.
+
+## How long support information is kept
+
+Routine support correspondence is kept for **90 days after the issue is resolved**, then deleted from the developer's support records. You can request earlier deletion. If a specific legal obligation requires longer retention, only the necessary records are retained for the required period, with access limited to that purpose. Deletion requests are handled subject to those obligations.
+
+Deleting a message from the developer's mailbox does not mean every provider backup or delivery log disappears immediately. Provider retention and deletion processes apply to those copies. This support-email schedule does not change how long files remain on your device or in backups you choose to create.
+
+## Privacy requests and complaints
+
+**Denel B John** personally handles requests and complaints at **vault@denelbjohn.in** and will acknowledge receipt within **7 calendar days**. An acknowledgment confirms receipt; the full response will follow within the deadline required by applicable law. If a lawful extension is needed, the developer will explain it and give the revised response date within the required time.
+
+Depending on the law that applies to you, you may ask to access or obtain a copy of information held about you, correct it, delete it, restrict or object to its use, or receive a portable copy where that right applies. You may withdraw consent for any processing that relies on it. Withdrawal does not undo earlier lawful processing. You can also complain to the relevant data-protection authority where that right applies; contacting Vault does not remove that right.
+
+Send the request from the address you used for support where possible. The developer may ask for the minimum information reasonably needed to confirm your identity and understand the request. Never send recovery words, unlock patterns or a copy of your vault to prove ownership. If a request cannot be fulfilled, the developer will explain why and any available complaint route.
+
+Vault has no developer account or remote access to your files. The developer cannot retrieve, unlock, export or delete files on your device or in storage you control. See the removal and export sections above for those copies. There is no developer profiling or automated decision-making about users.
+
+## Diagnostics and public services
+
+Apple may handle diagnostics according to your device settings. Vault has no developer-operated analytics or automatic crash-reporting service.
+
+Public repository issues and discussions can be read by other people. They are unsuitable for private support requests. Never post or email private files, recovery words, patterns, backups, device identifiers or raw logs. Websites, repositories and storage providers you visit or choose have their own privacy practices; this notice does not claim that those services operate without logs or cookies.
+
+## Changes to this notice
+
+The published notice will identify its effective date. If the developer changes how personal information is handled, the notice will be updated and any notice or consent required by applicable law will be provided before that change takes effect. An update to this document alone does not give permission for unrelated uses of your information.
