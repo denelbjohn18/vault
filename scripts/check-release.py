@@ -1,6 +1,6 @@
 """Check a local Vault release archive. No upload, signing or device access."""
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 import plistlib
 import subprocess
@@ -54,7 +54,42 @@ def check_development_signature(app):
           "Distribution approval and publisher identity require separate review.")
 
 
-def check(archive, development_signed=False):
+def disclosure_status(privacy, terms):
+    """Check our two release templates. Legal approval is a separate decision."""
+    dates = []
+    for name, text in (("privacy", privacy), ("terms", terms)):
+        markers = ("**draft", "draft for the offline", "[insert ", "review is pending", "pending legal review")
+        if any(marker in text.casefold() for marker in markers):
+            return f"{name} still contains draft text"
+        lines = [line for line in text.splitlines() if line.startswith("**Effective date:**")]
+        if len(lines) != 1:
+            return f"{name} needs a single effective date"
+        try:
+            dates.append(date.fromisoformat(lines[0].removeprefix("**Effective date:**").strip()))
+        except ValueError:
+            return f"{name} needs a calendar date (YYYY-MM-DD)"
+        if "vault@denelbjohn.in" not in text:
+            return f"{name} is missing the privacy contact"
+    if dates[0] != dates[1]:
+        return "privacy and terms effective dates differ"
+    return None
+
+
+def check_disclosures(root, app, require_final):
+    privacy = root / "docs/legal/privacy.md"
+    terms = root / "docs/legal/terms.md"
+    for source in (privacy, terms, root / "LICENSE", root / "BRANDING.md",
+                   *(root / "Vault").rglob("*-LICENSE.txt")):
+        copy = app / source.name
+        require(copy.is_file() and copy.read_bytes() == source.read_bytes(),
+                f"bundled {source.name} is missing or differs from the repository")
+    issue = disclosure_status(privacy.read_text(encoding="utf-8"), terms.read_text(encoding="utf-8"))
+    if issue:
+        require(not require_final, issue)
+        print(f"Development preview only. Review before sharing: {issue}.")
+
+
+def check(archive, development_signed=False, require_final=False):
     root = Path(__file__).resolve().parents[1]
     app = archive / "Products/Applications/Vault.app"
     require(app.is_dir(), "expected a Vault .xcarchive")
@@ -72,9 +107,7 @@ def check(archive, development_signed=False):
     require(any(entry.get("UTTypeIdentifier") == "com.denelbjohn18.vault.backup" and
                 "vaultbackup" in entry.get("UTTypeTagSpecification", {}).get("public.filename-extension", [])
                 for entry in types), "backup file registration is missing")
-    notice = app / "privacy.md"
-    require(notice.is_file() and notice.read_bytes() == (root / "docs/legal/privacy.md").read_bytes(),
-            "bundled privacy notice is missing or differs from the repository")
+    check_disclosures(root, app, require_final)
     privacy = plist(app / "PrivacyInfo.xcprivacy")
     require(privacy == plist(root / "Vault/PrivacyInfo.xcprivacy"), "unexpected privacy manifest")
     require(privacy.get("NSPrivacyTracking") is False and privacy.get("NSPrivacyCollectedDataTypes") == []
@@ -119,5 +152,7 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     parser.add_argument("--development-signed", action="store_true",
                         help="also validate an existing local Apple Development signature and embedded profile")
+    parser.add_argument("--require-final-disclosures", action="store_true",
+                        help="reject draft notices, missing contact or inconsistent effective dates")
     args = parser.parse_args()
-    check(args.archive, args.development_signed)
+    check(args.archive, args.development_signed, args.require_final_disclosures)

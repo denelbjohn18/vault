@@ -7,7 +7,7 @@ Working checklist for the publisher. Independent legal review is pending.
 - The publisher is an independent developer in India. Use the name in the current [privacy notice](privacy.md) and [terms](terms.md). The intended audience is adults aged 18 and over worldwide. The product is free with no subscriptions or paid features. The app does not collect dates of birth or verify ages.
 - Indian law and Mumbai courts are the proposed choices. Review these for each intended market. The policies take effect on first sharing. Enter the actual date then and specify how to communicate future changes.
 - The publisher personally handles requests and complaints through **vault@denelbjohn.in**. A test message arrived. Acknowledge receipt within seven calendar days and track resolution separately. Forwarding is inbound only. Verify the public reply identity without disclosing the developer’s personal address. The retention decision for support correspondence is 90 days after resolution.
-- The app bundles the same privacy notice for the welcome screen and Settings. Rebuild after every change and compare the bundled text with the approved copy.
+- The welcome screen and Settings both offer **Privacy and deletion → View terms**. The app reads the privacy notice, terms, code license and branding policy from the bundle. Rebuild after every edit to these files.
 
 ## App privacy answers to verify
 
@@ -24,6 +24,12 @@ The working answer is **Data Not Collected**, subject to review of the exact dis
 ### Support correspondence
 
 Keep requests out of public issues. Never request unlock patterns, recovery words, backups, private media or complete device logs. For a deletion request, distinguish correspondence held by the publisher from vaults and exports held by the user. The publisher cannot remotely erase those files. Track resolution dates, review the inbox, sent mail, attachments and deleted items, and verify the 90-day deletion process with a synthetic case. Check provider retention and any exceptions with the reviewer before making a public commitment. Vault itself cannot enforce mailbox deletion.
+
+## Checking the text in a build
+
+While the documents are in review, the package checker reports a preview warning. Keep the planned sharing date open until it is known. Before first sharing, finish the independent review, replace the date line in both approved documents with `**Effective date:** YYYY-MM-DD` using the actual date, and rebuild from the same revision.
+
+Run `python3 -B scripts/check-release.py --require-final-disclosures /path/to/Vault.xcarchive` on the new archive. The check compares each bundled document and included license with its source, looks for known draft markers, checks the contact and compares the dates. Run `python3 -B scripts/test_release.py` for the regression tests. These checks cannot verify legal approval, the public policy URL or operation of the mailbox.
 
 ## Before release
 

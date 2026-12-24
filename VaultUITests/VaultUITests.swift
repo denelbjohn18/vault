@@ -258,7 +258,44 @@ final class VaultUITests: XCTestCase {
         saveAndRestoreLocalArchive()
         XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["Through the arch"].exists)
+        #if VAULT_IDLE_REHEARSAL
+        checkHiddenImportOnIdleLock()
+        #endif
     }
+
+    #if VAULT_IDLE_REHEARSAL
+    private func checkHiddenImportOnIdleLock() {
+        tap("Settings")
+        tap("Privacy & locking")
+        tap("privacy.idle")
+        tap("1 minute")
+        let toggle = app.switches["Hide filenames"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 12))
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        tap("Done")
+        tap("Files")
+        tap("Add items")
+        tap("import.files")
+        // Reuse the synthetic backup as an ordinary file. The system picker may show its name.
+        selectLocalFile(prefix: "Vault-", location: "On My iPhone")
+        let open = app.buttons["Open"].firstMatch
+        if open.waitForExistence(timeout: 3) { open.tap() }
+        expectText("review import.")
+        let labels = app.descendants(matching: .any)
+        let hidden = labels.matching(NSPredicate(format: "label CONTAINS 'Private item 1'")).firstMatch
+        let original = labels.matching(NSPredicate(format: "label CONTAINS 'Vault-'")).firstMatch
+        XCTAssertTrue(hidden.waitForExistence(timeout: 10))
+        XCTAssertFalse(original.exists)
+        XCTAssertTrue(app.staticTexts["unlock."].waitForExistence(timeout: 80))
+        XCTAssertFalse(hidden.exists)
+        XCTAssertFalse(original.exists)
+        XCTAssertFalse(app.buttons["import.commit"].exists)
+        enter(Array(pattern.reversed()), submit: "Unlock")
+        expectText("your files.")
+        XCTAssertFalse(app.buttons["import.commit"].exists)
+    }
+    #endif
     #endif
 
     #if (VAULT_FILES_REHEARSAL || VAULT_MEDIA_REHEARSAL) && targetEnvironment(simulator)
@@ -332,7 +369,7 @@ final class VaultUITests: XCTestCase {
         expectText("your files.")
     }
 
-    private func chooseArchive(prefix: String, location: String) {
+    private func selectLocalFile(prefix: String, location: String) {
         let file = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
         let browse = app.buttons["Browse"].firstMatch
@@ -344,6 +381,10 @@ final class VaultUITests: XCTestCase {
         }
         XCTAssertTrue(file.waitForExistence(timeout: 25))
         file.tap()
+    }
+
+    private func chooseArchive(prefix: String, location: String) {
+        selectLocalFile(prefix: prefix, location: location)
         let entry = app.secureTextFields["backup.words"]
         XCTAssertTrue(entry.waitForExistence(timeout: 12))
         entry.tap()
@@ -430,6 +471,10 @@ final class VaultUITests: XCTestCase {
         tap("welcome.privacy")
         expectText("Vault privacy and deletion")
         expectText("What stays on your device")
+        tap("View terms")
+        expectText("Terms for trying Vault")
+        tap("Back to privacy")
+        expectText("Vault privacy and deletion")
         tap("Close privacy notice")
         XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 12))
         app.terminate()
@@ -439,6 +484,16 @@ final class VaultUITests: XCTestCase {
         finishFirstImport()
         tap("Settings")
         tap("Privacy and deletion")
+        expectText("Vault privacy and deletion")
+        tap("View terms")
+        expectText("Terms for trying Vault")
+        tap("Code license")
+        expectText("Apache License 2.0")
+        tap("Back to terms")
+        tap("Branding policy")
+        expectText("Vault branding")
+        tap("Back to terms")
+        tap("Back to privacy")
         expectText("Vault privacy and deletion")
         let done = app.buttons["Done"]
         for _ in 0..<12 {

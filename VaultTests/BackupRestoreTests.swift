@@ -174,6 +174,41 @@ struct BackupRestoreTests {
         #expect(try Data(contentsOf: exported.urls[1]) == motion)
     }
 
+    @Test @MainActor func fullVaultRejectsOverflowAndRestoresEveryOriginal() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let store = source.launch()
+        let initial = LibraryCatalog(folders: ["Practice": []], hideFilenames: true)
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
+        let library = try SampleLibrary(store: store, opened: opened)
+        let stage = try MediaStaging()
+        let originals = (0..<LibraryCatalog.itemLimit).map { Data("File \($0)".utf8) }
+        let files = try originals.enumerated().map { index, bytes in
+            try stage.copy(.legacy(bytes), metadata: .init(name: "Entry-\(index).txt", typeIdentifier: "public.plain-text"))
+        }
+        try await library.importMedia(files, to: "Practice")
+        try #require(library.lengths.count == LibraryCatalog.itemLimit)
+        let before = try source.files()
+        await #expect(throws: StoreError.tooLarge) { try await library.importMedia([files[0]], to: nil) }
+        #expect(try source.files() == before)
+        let expected = library.catalog
+        let archive = try await library.makeBackup(words: words)
+        store.lock()
+        library.clear()
+
+        let fresh = target.launch()
+        let file = try await BackupFile.read(archive.url)
+        _ = try await fresh.restore(file, words: words, newPattern: replacement)
+        fresh.lock()
+        let relaunched = target.launch()
+        let restored = try SampleLibrary(store: relaunched, opened: await relaunched.unlock(pattern: replacement))
+        #expect(restored.catalog == expected)
+        let ids = try #require(restored.folders["Practice"])
+        try #require(ids.count == originals.count)
+        for (id, original) in zip(ids, originals) {
+            #expect(try await restored.read(id, range: 0..<UInt64(original.count)) == original)
+        }
+    }
+
     @Test @MainActor func invalidHierarchyAndOversizedPairsLeaveVaultIntact() async throws {
         defer { source.cleanup() }
         let store = source.launch()

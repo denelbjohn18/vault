@@ -17,7 +17,23 @@ The check uses the [same archive reader](../../Vault/BackupFile.swift) as restor
 - An unfinished unlock attempt clears when the app becomes inactive or the idle limit elapses after the last pattern edit. Late submissions are discarded.
 - Touches, key presses and text entry renew the idle timer. Vault does not save input events. Active video recording pauses this timer. Leaving the app or losing access to protected device data still locks it. Keep Vault active during long transfers. An interrupted recording can be lost.
 - When iOS reports [scene capture](https://developer.apple.com/documentation/swiftui/environmentvalues/isscenecaptured), Vault hides the main interface and ends the session. Verify actual capture and mirroring behavior on hardware. This feature cannot block screenshots or recall previously captured content.
-- **Settings → Offline guide** explains patterns, recovery, moving devices, using a backup, camera drafts and export. An exported original is unencrypted. It can retain metadata. The [draft privacy notice](../legal/privacy.md) is bundled for offline reading before setup and in Settings.
+- **Settings → Offline guide** explains patterns, recovery, moving devices, using a backup, camera drafts and export. An exported original is unencrypted. It can retain metadata. The [draft privacy notice](../legal/privacy.md) and [preview terms](../legal/terms.md) are available offline before setup and in Settings.
+
+## Release upgrade and offline documents
+
+The [previous GitHub build](https://github.com/denelbjohn18/vault/actions/runs/51624098371) passed. A separate local rehearsal upgraded `c69923a` to `bbc3891` on a disposable iPhone 16e simulator running iOS 26.5. Both apps were optimized Release builds. They used the normal Application Support store and Keychain service. Neither app binary contained the debug UI test storage override.
+
+The older app created a vault, imported two samples, saved a favorite, locked, relaunched and changed the pattern through recovery. After the in-place update, the new build unlocked with that pattern and displayed both originals, the saved favorite and the correct export review. It locked again. All three relative file paths and file checksums in the vault store matched the pre-upgrade snapshot. This covers a simulator upgrade with synthetic data. A signed device upgrade remains open.
+
+To repeat, use two temporary source snapshots and a new disposable simulator. In each temporary scheme include only the UI test target for testing. The hosted unit tests require testability, which is disabled in Release. Run `testImportLockUnlockAndRelaunch` on the older build. Compare the paths and checksums under `Library/Application Support/OfflineVaults` before and after running `testOpenUpgradedVault` with `VAULT_UPGRADE_REHEARSAL` on the candidate. Use the same simulator and bundle ID without uninstalling. Keep fixtures, checksums, logs and identifiers private.
+
+The local disclosure reader makes the privacy notice, preview terms, code license and branding policy available from the welcome screen and Settings without opening a browser. See [checking the text in a build](../legal/release-checklist.md#checking-the-text-in-a-build) for the stricter pre-sharing check. The development-signed preview matched both draft documents and the license files. The strict check rejected the unfinished draft, as intended. A disposable copy failed each time a notice, the branding policy, or a code, icon or font license was changed.
+
+The combined Files and idle test saved a synthetic backup locally, rehearsed it and restored it in a fresh test store. With **Hide filenames** enabled, selecting that same file for ordinary import showed **Private item 1**. The accessibility tree contained no original filename. The real one-minute timeout dismissed the import review, which stayed closed after unlocking. This test does not check every animation frame or hide names inside the system picker.
+
+The follow-up iPhone 16e simulator run passed all 87 hosted tests across 12 suites. UI checks covered the privacy and terms reader, guide locking, and the combined Files and idle flow. All eight local checks for identity and disclosures passed. The staged source and the working drafts were archived separately to avoid publishing draft changes.
+
+The [capacity regression](../../VaultTests/BackupRestoreTests.swift) filled every slot with 128 distinct small files. Importing one more returned the size error and left the stored files unchanged. A streaming backup restored into a fresh store. After relaunch, the folder, catalog and all 128 originals matched. The proposed 10,000-item scale still needs separate performance testing.
 
 ## Follow-up review of `c69923a`
 
@@ -83,10 +99,10 @@ Use Xcode’s Vault scheme and **⌘U** on a disposable simulator. For the opt-i
 
 | Additional check | Setup and expected result |
 | --- | --- |
-| Files | On an empty English-language iPhone simulator, set `VAULT_FILES_REHEARSAL` and run `VaultUITests/testSaveAndRestoreThroughLocalFiles`. Save to On My iPhone, rehearse, return to the open vault and restore the same archive into a fresh test store. |
-| Upgrade | On a fresh simulator run the previous build’s `testImportLockUnlockAndRelaunch` with the test-only `VAULT_UI_TEST_ID` used by `testOpenUpgradedVault`. Change only the old UI test harness. Install over it, without deleting app data. Enable `VAULT_UPGRADE_REHEARSAL` in the candidate and run `testOpenUpgradedVault`. Check both entries, the favorite, export review and lock. This uses an isolated test directory and Keychain service. |
+| Files | On an empty English-language iPhone simulator, set `VAULT_FILES_REHEARSAL` and run `VaultUITests/testSaveAndRestoreThroughLocalFiles`. Save to On My iPhone, rehearse, return to the open vault and restore the same archive into a fresh test store. Also enable `VAULT_IDLE_REHEARSAL` to verify hidden filenames through idle lock during import review. |
+| Debug upgrade | On a fresh simulator run the previous build’s `testImportLockUnlockAndRelaunch` with the test-only `VAULT_UI_TEST_ID` used by `testOpenUpgradedVault`. Change only the old UI test harness. Install over it, without deleting app data. Enable `VAULT_UPGRADE_REHEARSAL` in the candidate and run `testOpenUpgradedVault`. Check both entries, the favorite, export review and lock. This uses an isolated test directory and Keychain service. |
 | Idle lock | Set `VAULT_IDLE_REHEARSAL` and run `testIdleLockFromGuide`. Choose 1 minute. Interact after 35 seconds and confirm the guide stays open past the original deadline. Wait for the renewed deadline, verify lock and reopen. Also run `testIdleUnlockDraftExpires` for the locked screen. |
-| Privacy notice | Run `testOfflinePrivacyNoticeBeforeAndAfterSetup`. Check that the notice loads in the welcome sheet at extra-large text size. Read the final contact paragraph from Settings, dismiss it and lock. |
+| Privacy notice | Run `testOfflinePrivacyNoticeBeforeAndAfterSetup`. Check that the notice loads in the welcome sheet at extra-large text size. Open the terms and return. In Settings also navigate to the code license and branding policy, return to the notice, scroll to the contact, dismiss it and lock. |
 | Storage failures | Run `OfflineStoreTests` and `BackupRestoreTests`. An injected out-of-space error before publication must leave the prior library readable. Relaunch, retry and compare originals. Also test real low storage on a dedicated device before release. |
 
 For an unsigned package check, choose a new working directory outside the repository. Run from the repository root.
@@ -100,7 +116,7 @@ xcodebuild -project Vault.xcodeproj -scheme Vault -configuration Release \
 python3 scripts/check-release.py "$work/Vault.xcarchive"
 ```
 
-[The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, required API reasons, bundled notice, fixture bytes, direct framework links and test artifacts. For an existing Apple Development archive, run `python3 scripts/check-release.py --development-signed /path/to/Vault.xcarchive` to check the local signature, Vault bundle ID, embedded profile, signer membership, expiry and signed entitlements. Run `python3 -B scripts/test_release.py` to exercise the identity policy with synthetic inputs. This check expects development debugging access. The publishing team, distribution signature, runtime traffic and compliance need separate verification. Remove the temporary build products when finished.
+[The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, required API reasons, both disclosures, license files, reserved branding, fixture bytes, direct framework links and test artifacts. For an existing Apple Development archive, run `python3 scripts/check-release.py --development-signed /path/to/Vault.xcarchive` to check the local signature, Vault bundle ID, embedded profile, signer membership, expiry and signed entitlements. Run `python3 -B scripts/test_release.py` to exercise the identity policy with synthetic inputs. This check expects development debugging access. The publishing team, distribution signature, runtime traffic and compliance need separate verification. Remove the temporary build products when finished.
 
 ## Before family distribution
 

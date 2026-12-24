@@ -18,6 +18,15 @@ The development build accepts selected photos, videos, paired Live Photos and fo
 | 6 · Local privacy and usability | In validation | [Test a backup](reviews/offline-release.md) (V071), limit idle access, obscure folder covers, respond to screen capture and provide offline recovery guidance. Check VoiceOver, large type and sheets on devices. |
 | 7 · Release readiness | In progress | Run the [offline release checks](reviews/offline-release.md) for updates, low disk, compatible backups and bundle contents. Verify hardware, independent review, signing and disclosures before distribution. |
 
+### Remaining work for an everyday offline library
+
+The first pilot can use disposable files. Before recommending Vault as a primary library, prioritize these gaps from the [feature backlog](backlog.md).
+
+1. **Safe removal and repair.** There is no individual delete control yet. Support confirmed deletion within the current vault, interruption recovery and clear reporting when an original is missing. Verify that the other vaults, source files and backups survive. Keep deleting originals from Photos or Files a separate, optional operation (V013, V014, V023, V025).
+2. **Capacity and migration.** The current limit is 128 file slots per vault. A Live Photo uses two. Larger libraries need compatible storage and backup readers, a reversible migration, and memory, performance and low-space tests up to the 10,000-item goal (V015, V020, V069).
+3. **Media and accessibility.** Verify the supported formats, camera, paired playback, metadata warnings and export with real devices. Provide a clear fallback for unsupported previews. Complete recovery and export with VoiceOver and large type (V022, V029, V035–V037, V068).
+4. **Release evidence.** Verify a signed upgrade and two-device restore, close independent review findings, finalize disclosures and test the chosen distribution method. See the [release record](reviews/offline-release.md) and [publisher checklist](legal/release-checklist.md).
+
 ### Shortest offline release path
 
 Proceed with recovery and release checks while the camera and second-device tests are pending. For a first iPhone pilot, use disposable inputs. Keep the iPad target and simulator tests. Require physical iPad validation before supporting a tablet release. A second iPhone can be used for the two-device recovery check.

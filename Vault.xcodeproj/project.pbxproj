@@ -7,6 +7,9 @@
 
 /* Begin PBXBuildFile section */
 		BA2BA974230F490A96E71011 /* privacy.md in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71010 /* privacy.md */; };
+		BA2BA974230F490A96E71021 /* terms.md in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71020 /* terms.md */; };
+		BA2BA974230F490A96E71031 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71030 /* LICENSE */; };
+		BA2BA974230F490A96E71041 /* BRANDING.md in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71040 /* BRANDING.md */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -28,6 +31,9 @@
 
 /* Begin PBXFileReference section */
 		BA2BA974230F490A96E71010 /* privacy.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = docs/legal/privacy.md; sourceTree = SOURCE_ROOT; };
+		BA2BA974230F490A96E71020 /* terms.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = docs/legal/terms.md; sourceTree = SOURCE_ROOT; };
+		BA2BA974230F490A96E71030 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = SOURCE_ROOT; };
+		BA2BA974230F490A96E71040 /* BRANDING.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = BRANDING.md; sourceTree = SOURCE_ROOT; };
 		9AC3B5AD93CBC0305C62F78F /* Info.plist */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -105,6 +111,9 @@
 				7BE26270EBD719D8E7F2EDA6 /* VaultUITests sources */,
 				9AC3B5AD93CBC0305C62F78F /* Info.plist */,
 				BA2BA974230F490A96E71010 /* privacy.md */,
+				BA2BA974230F490A96E71020 /* terms.md */,
+				BA2BA974230F490A96E71030 /* LICENSE */,
+				BA2BA974230F490A96E71040 /* BRANDING.md */,
 				4EDC8BFAFC6BD936B849F38C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -211,6 +220,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				BA2BA974230F490A96E71011 /* privacy.md in Resources */,
+				BA2BA974230F490A96E71021 /* terms.md in Resources */,
+				BA2BA974230F490A96E71031 /* LICENSE in Resources */,
+				BA2BA974230F490A96E71041 /* BRANDING.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
