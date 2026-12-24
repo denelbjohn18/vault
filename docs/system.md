@@ -1,5 +1,23 @@
 # Vault system map
 
+## Version 1 · Offline preview
+
+```mermaid
+flowchart LR
+  UI["SwiftUI · iPhone and iPad"] --> Session["VaultSession"]
+  Session --> Local["OfflineStore · encrypted catalog and originals"]
+  Keychain["Keychain · installation salt"] --> Local
+  Local -->|Verify vault words and seal| Backup["CryptoKit · portable archive"]
+  Backup -->|Save| Files["iOS Files · .vaultbackup"]
+  Files -->|Choose file| Verify["Verify nine words and every original"]
+  Verify -->|Choose a new pattern| Stage["Stage a separate vault"]
+  Stage -->|Verify and publish exclusively| Local
+```
+
+See the [restore guide](reviews/portable-backups.md) for format limits and verification steps.
+
+## Target architecture including Version 2
+
 Proposed implementation for iPhone and iPad. Read from top to bottom. Private storage, device sync and sharing have separate permissions. Every outward transfer is an explicit choice. The storage and cryptography decisions still need implementation review.
 
 ```mermaid

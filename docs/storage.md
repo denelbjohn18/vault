@@ -2,7 +2,7 @@
 
 **Status — proposed design for review.** Use synthetic media until the release gates below pass. No production implementation, independent audit or compatibility with another app’s data is implied.
 
-The [offline build](offline-vault.md) implements an experimental local subset with a sealed catalog and chunked originals. Read the [implemented format, interruption rules and device results](reviews/streaming-storage.md) before using the proposals below. Backup, sync and recovery onto another device are still proposals.
+The [offline build](offline-vault.md) implements an experimental local subset with a sealed catalog and chunked originals. Read the [implemented format, interruption rules and device results](reviews/streaming-storage.md) before using the proposals below. [Portable backups](reviews/portable-backups.md) use the file and nine words on a fresh installation. Account-based recovery, CloudKit and sync below are Version 2 proposals.
 
 ## What the reference documents
 

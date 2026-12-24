@@ -1,5 +1,7 @@
 # Streaming storage and recovery review
 
+Phase 3 evidence is recorded here. See [Phase 4 portable backups](portable-backups.md) for the later Files implementation and restore checks.
+
 **Decision — keep personal media disabled.** This is an internal implementation review of the offline preview. It covers local reads, publication, interruption, migration and the setup clipboard. It does not certify the format, backups, distribution or interoperability with another app. The [original architecture review](security-architecture.md) and [release gates](../storage.md#release-gates) remain relevant.
 
 ## What changed

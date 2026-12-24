@@ -1,6 +1,25 @@
 # Decision diagrams
 
-## A backup, a peer and a share have different powers
+## Version 1 · Recover access or restore from Files
+
+```mermaid
+flowchart TD
+    Start[Recover] --> Source{Is the local vault intact?}
+    Source -->|Yes| Words[Verify local recovery words]
+    Words --> Reset[Reset pattern for this vault]
+    Source -->|No| File[Choose an encrypted backup in Files]
+    File --> Verify[Check nine words, catalog and every original]
+    Verify -->|Valid| Pattern[Choose and confirm a new pattern]
+    Verify -->|Invalid| Stop[Stop and keep existing vaults]
+    Pattern -->|Conflict| Stop
+    Pattern -->|Available| Stage[Stage a new encrypted vault]
+    Stage -->|Verified| Commit[Publish new vault exclusively]
+    Stage -->|Interrupted| Discard[Clean up known pending files on restart]
+```
+
+The [backup guide](reviews/portable-backups.md) explains the sample limits and what to do if a file is unreadable.
+
+## Version 2 · Cloud backup, device sync and sharing
 
 ```mermaid
 flowchart TD
@@ -18,7 +37,7 @@ flowchart TD
 
 A relative receives no other vaults. A person who installed the app receives no data until invited. A device move is a fourth, local network action that requires an unlocked source and a verified destination.
 
-## Normal access and recovery
+## Proposed Version 2 access and recovery
 
 ```mermaid
 flowchart LR

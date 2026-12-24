@@ -1,5 +1,7 @@
 # Vault feature backlog
 
+**Delivery order** · The [roadmap](build-plan.md) keeps Version 1 offline. Phase 4 previews V072 and the local verification step of V043 with [portable Files backups](reviews/portable-backups.md). V072 still requires real media and second-device comparisons. V071 is a separate in-app rehearsal. Full M3 cloud backup, M4 device sync and M5 sharing move to Version 2. Checkboxes track the complete acceptance criteria.
+
 Vault is an independent iPhone and iPad app for personal and family use. Each unchecked item is a proposed acceptance test. Mark it complete only with a passing test or a repeatable device check. Use synthetic files and disposable accounts for destructive tests.
 
 The reference is public Vaultaire behavior through [2.7.15, December 20, 2026](https://vaultaire.app/whats-new/). Current feature guides take precedence over older descriptions. Sharing uses links, for example. Recovery uses phrases. The scope excludes reading another app’s vaults or reusing its assets, wording, services or file formats.

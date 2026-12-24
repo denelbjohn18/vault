@@ -1,47 +1,43 @@
-# Build sequence and release decisions
+# Vault build plan
 
-Build one native iPhone and iPad app called Vault, a working name. The first useful release lets one person import a photo, lock it, recover it and export the exact original while offline. A family member who installs the app gets a separate private library. Access to anything else requires an explicit invitation.
+## Version 1 · Offline, free to develop
 
-## Product decisions
+Build a private iPhone and iPad library that can be used and restored without an account, network access, a backend or paid Apple enrollment. Use Xcode, the simulator and locally signed development builds. No ads, billing, telemetry, CloudKit, device sync or automatic transfers. Paid distribution is a separate decision.
 
-- The family edition is free and unlimited within device and iCloud capacity. Keep billing, advertising and telemetry out of that target.
-- Keep local access independent of an Apple Account. Opt in per vault to encrypted iCloud backup. Explain explicitly that loss of a local-only device may mean permanent loss. Preserve originals by default and offer storage optimization with an expected trade-off before import.
-- Use a new interface, original artwork and a new encrypted format. No compatibility with another product's private containers. Include a migration assistant for ordinary exported files and a portable archive for leaving Vault.
-- Never show a list of all private vaults. Show invitations, sync peers, usage and recovery status only in the relevant unlocked context. Sharing an album, sharing an installation and adding one's own device are separate actions.
-- Require an independently reviewed crypto design and restore rehearsal before trusting the app with irreplaceable media. No dates, screenshots or security claims in this plan represent shipped functionality.
+Each person gets an independent local library. Keep the list of private vaults hidden. Show contents, settings and storage usage only within the current unlocked vault. Preserve original media by default.
 
-## Work plan for one experienced iOS engineer
+The current preview accepts only the twelve bundled PNGs. A friend trying the preview should use a disposable pattern and recovery words. Never put irreplaceable media in it.
 
-These are estimates of focused engineering time, with implementation assistance and test devices available. They exclude external review queues, translations and App Review. Work sequentially at first. Camera and gallery work can proceed in parallel with cloud work once the storage API stabilizes.
-
-| Phase | Effort | Deliverable and gate |
+| Phase | Status | Completion check |
 | --- | --- | --- |
-| M0 / Foundations | 1 week | Review the threat model, signing and CloudKit capability spike. Sketch access, recovery and import. Archive a minimal build on two devices. |
-| M1 / Local vault | 2-3 weeks | Implement keys, format, atomic commits, recovery and lock. Recover an original after losing the normal access pattern. No network dependency. |
-| M2 / Media | 3-5 weeks | Import, camera, viewer, folders, editing, extension and export. Run a personal alpha with synthetic media after full round trips. |
-| M3 / Backups | 2-3 weeks | Restore a validated snapshot to a fresh device. Interrupt every upload stage. Verify an older good snapshot survives. Prototype portable export here. |
-| M4 / Devices | 2-3 weeks | Exercise offline merges, device approval and direct Wi-Fi migration. Require identical intended state across two peers after reordered delivery. |
-| M5 / Sharing | 2-4 weeks | Add named family shares first, then link mode. Use two Apple Accounts. Prove that a contributor cannot mutate the published originals. |
-| M6 / Privacy and polish | 2-3 weeks | Test discreet access, deliberate local removal, alternate appearances, accessibility, languages, iPad and protection across windows. |
-| M7 / Release | 2-3 weeks | Test the signed distribution build, recovery after an upgrade, privacy declarations and recovery instructions. Resolve data-loss and security findings. |
-| M8 / Personalization | Optional | Prioritize extra capabilities by demonstrated need. Protect the core recovery path from optional services. |
+| 1 · SwiftUI foundation | Built | Map the [74 requirements](backlog.md) to the approved screens and build the navigation shell. |
+| 2 · Local access | Built | Create a vault, restart, unlock, reset a forgotten pattern using the nine words and export a sample byte for byte. |
+| 3 · Streaming storage | Built | Verify chunked originals, isolate imports, survive interrupted writes and invalidate locked sessions. [Evidence](reviews/streaming-storage.md) |
+| 4 · Portable backups | Synthetic preview | Save one encrypted `.vaultbackup` through Files (V072, part of V043). Restore it into a fresh installation with the file, nine words and a new pattern. Refuse wrong words, invalid data and credential collisions. Keep all existing vaults. [Guide and review](reviews/portable-backups.md) |
+| 5 · Real media | Next | Extend the portable format for large originals, videos and paired resources first. Preserve the v1 reader, then add Photos, Files, camera, viewer, folders and exact export. Keep source deletion separate and opt-in. |
+| 6 · Local privacy and usability | Planned | Add a non-destructive restore rehearsal (V071). Harden lock, accessibility, large type, iPad layouts, appearance, recovery guidance and privacy across sheets. Evaluate discreet access separately from destructive actions. |
+| 7 · Release readiness | Blocked on validation | Test physical iPhone and iPad restores, interruption, updates, low disk, supported OS versions and signed builds. Resolve independent human security review findings. Decide separately how to distribute. |
 
-The personal alpha is approximately 6-9 engineering weeks. Full family scope through M7 is approximately 16-25 weeks. Re-estimate after M1 and the media compatibility tests. A codec or CloudKit constraint can move this range substantially.
+### Phase 4 boundary
 
-## The first ten working days
+The app creates an encrypted copy only on request. Choose **On My iPhone**, **On My iPad** or a connected external drive for offline storage. A provider chosen in Files can sync its folder independently. A same-device file will not survive every type of device loss. Keep an off-device copy and the nine words separately.
 
-1. Day 1. Create the app and test targets in Xcode, choose unique identifiers, pin the toolchain, enable strict concurrency and verify a physical install. Capture a minimum-device and current-device build in CI.
-2. Day 2. Model trust boundaries, public metadata and the unlocked interval. Write the recovery, migration and duress invariants as failing tests. Set up generated photos, files and one large video.
-3. Day 3. Prototype the new grid, accessible tap sequence, blank result and recovery screen. Validate a 5 by 5 target layout on a small iPhone and split-screen iPad.
-4. Day 4. Prove required entitlements with a disposable private CloudKit record. Verify app-group staging and Keychain access after lock. Keep the extension out of the main key group.
-5. Day 5. Review the format and dependency choices. Benchmark the two local derivations and Argon2id on physical devices. Prove seeking from authenticated chunks through AVFoundation.
-6. Days 6-7. Create the first encrypted index, a generated recovery phrase and one committed file. Use deterministic test fixtures only in tests. Reopen after a process restart.
-7. Days 8-9. Implement the first vertical slice. Pick one photo, encrypt, render, lock, relaunch, recover, export and compare original bytes. Force termination before and after each commit.
-8. Day 10. Demonstrate the slice offline with a wrong pattern, interrupted import and lost pattern. Review errors, set measured performance targets and schedule the rest of M1.
+A test succeeds only after reopening on a fresh installation and checking the catalog and every original. Canceling the picker, losing access, selecting a damaged file or using the wrong words must leave existing vaults intact. Never overwrite a local vault to resolve a conflict. A backup archive and an ordinary unencrypted PNG export are different actions.
+
+## Version 2 · Connected features
+
+Start only after a separate budget and account decision. Keep all Version 1 functionality available offline.
+
+1. **iCloud backups** (M3, V038–V045). Review the parked CloudKit prototype on the local `prototype/v2-cloudkit` branch. Provision an eligible team and container only with approval. Verify private storage, opt-in enrollment, version history, transfer interruption, account changes, quota, retention and restore on replacement hardware. Never treat an old preview preference as consent.
+2. **Device sync and nearby transfer** (M4). Validate approval, offline conflict handling, revocation and recovery on separate devices before enabling any automatic transfer.
+3. **Family sharing** (M5). Test participant-only encrypted copies with distinct accounts and permissions. Assess links and contribution inboxes separately.
+4. **Distribution** (M7). Recheck signing, privacy disclosures, encryption compliance, update safety and the chosen distribution route. TestFlight and store distribution are outside the free development plan.
+
+The [original feature checklist](backlog.md) keeps its M0–M8 groupings and requirement IDs for traceability. These are acceptance categories, separate from the numbered delivery phases. [Connected architecture](cloud.md) describes future scope. Optional personalization must preserve the recovery path.
 
 ## Stop conditions
 
-Pause expansion whenever restore changes a file unexpectedly, an unlocked image appears to a different vault, an edit loses its original without consent, an invitation grants unrequested access, or a local removal enters the remote deletion queue. Keep the last readable format and add a regression test before resuming.
+Pause expansion if a restore changes an original unexpectedly, an unlocked view leaks between vaults, an edit loses data without consent or an upgrade strands an older archive. Apply the same rule if a future connected feature grants unintended access or turns a local removal into a remote deletion. Keep the last readable format and add a regression test before resuming.
 
 ## Planning notes
 

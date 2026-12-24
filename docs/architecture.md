@@ -1,6 +1,6 @@
 # Application architecture
 
-Use native Swift with SwiftUI scenes and narrowly scoped UIKit adapters. Build with Xcode 27 and Swift 6 language mode, initially targeting iOS and iPadOS 17. Validate availability against the SDK in CI. Keep advanced identity approval, secure sharing and nearby migration behind iOS 26 capability checks. A local user on 17 can still recover with a phrase, use backup and sync on their own devices.
+Use native Swift with SwiftUI scenes and narrowly scoped UIKit adapters. Build with Xcode 27 and Swift 6 language mode, initially targeting iOS and iPadOS 17. Validate availability against the SDK in CI. Keep advanced identity approval, secure sharing and nearby migration behind iOS 26 capability checks. Version 1 uses [local recovery](offline-vault.md) and [portable backup files](reviews/portable-backups.md). All cloud services, account provisioning, sharing and sync described below are Version 2 proposals.
 
 ## What to match and what to choose
 

@@ -1,8 +1,12 @@
 # Validation, distribution and maintenance
 
+**Version 1** · Develop and test locally using Xcode and simulators. See the [offline restore checks](reviews/portable-backups.md). Hardware validation and independent review remain release gates. No paid enrollment, cloud configuration, paid distribution or account setup is part of Phase 4.
+
+## Version 2 planning
+
 Use two development iPhones and an iPad if available, at least two distinct Apple Accounts and a separate disposable device or simulator store for destructive tests. Keep real family images, signing credentials, invitation links, recovery words and device IDs out of the public repository and issues.
 
-## Signing and environment
+### Signing and environment
 
 1. Choose a unique reverse-DNS identifier per app, its Share Extension, App Group and iCloud container. Keep separate internal and distribution test datasets. Check signed entitlements on the archive. Never commit profiles or signing keys.
 2. Configure iCloud and CloudKit, push and background modes for remote changes, App Groups for sealed intake, and local network and Bonjour declarations for direct transfer. Enable Associated Domains for invitation links only once the owned domain and association file are deployed. Provide camera, microphone, Photos and network purpose text at point of use.
@@ -10,7 +14,7 @@ Use two development iPhones and an iPad if available, at least two distinct Appl
 4. Exercise a clean development environment, deploy the verified schema to production before external pilots, then smoke-test a production build with synthetic files. Use additive, backward-compatible changes and version readers. [CloudKit environments](https://developer.apple.com/icloud/cloudkit/designing/) and [Apple's testing guide](https://developer.apple.com/library/archive/documentation/DataManagement/Conceptual/CloudKitQuickStart/TestingYourApp/TestingYourApp.html) explain the distinction.
 5. Pin package versions, review dependencies, permissions, required-reason APIs and privacy manifests. Confirm telemetry and payment adapters are absent from the family archive. Provide an in-app privacy notice, local deletion and a plain-language explanation of cloud retention.
 
-## Distribution choices
+### Distribution choices
 
 | Route | Use | What to plan for |
 | --- | --- | --- |

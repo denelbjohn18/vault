@@ -1,5 +1,7 @@
 # Backup, recovery and sharing
 
+**Version 2 proposal** · CloudKit provisioning, iCloud backups and device sync are deferred. Version 1 uses [manual encrypted files](reviews/portable-backups.md) and has no cloud integration.
+
 Give each open vault three independent decisions. **Back up** saves restorable versions. **Sync my devices** merges edits between the owner’s devices and requires backup. **Share a copy** publishes a separately encrypted collection to other people. Turning on one must never silently grant another person access.
 
 ## What the reference app documents
