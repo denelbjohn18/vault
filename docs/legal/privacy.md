@@ -74,9 +74,15 @@ Deleting a message from the developer's mailbox does not mean every provider bac
 
 Depending on the law that applies to you, you may ask to access or obtain a copy of information held about you, correct it, delete it, restrict or object to its use, or receive a portable copy where that right applies. You may withdraw consent for any processing that relies on it. Withdrawal does not undo earlier lawful processing. You can also complain to the relevant data-protection authority where that right applies; contacting Vault does not remove that right.
 
+For grievances covered by India's Digital Personal Data Protection framework once the relevant provisions apply, **Denel B John** is the grievance contact at the same address. The grievance response period will be no more than **90 calendar days**, or a shorter period where applicable law requires it. This is separate from the seven-day acknowledgment and the support-email retention schedule. Where the law gives you a right to nominate someone to exercise your rights after your death or incapacity, use this address to request the process. Any applicable requirement to first use the grievance process before approaching the Data Protection Board must be followed.
+
 Send the request from the address you used for support where possible. The developer may ask for the minimum information reasonably needed to confirm your identity and understand the request. Never send recovery words, unlock patterns or a copy of your vault to prove ownership. If a request cannot be fulfilled, the developer will explain why and any available complaint route.
 
 Vault has no developer account or remote access to your files. The developer cannot retrieve, unlock, export or delete files on your device or in storage you control. See the removal and export sections above for those copies. There is no developer profiling or automated decision-making about users.
+
+## If a personal information incident occurs
+
+If the developer becomes aware of a breach affecting personal information handled for Vault support, the developer will assess it, take steps to contain it and notify affected people and the relevant authorities where and within the times required by applicable law. A required notice will explain the known impact, protective steps and a contact for help. Report a suspected incident privately to **vault@denelbjohn.in**. The developer cannot monitor or remotely inspect vault files on your device.
 
 ## Diagnostics and public services
 
