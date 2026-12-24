@@ -1,4 +1,12 @@
-# Design for a private gallery
+# Vault interface design
+
+## Approved iPhone UI
+
+Use the [squirrel handoff](design/vault-ui/README.md) for implementation. The [screen browser](design/vault-ui/index.html), [interactive prototype](design/vault-ui/tour.html) and [user flows](design/vault-ui/flows.md) cover the iPhone design. The approved app icon is the [squirrel in a shield](design/vault-ui/assets/app-icon/shield.svg).
+
+The [iPad concept](design/tablet.png) below explores a three-column layout. The iPad visual design is still open. The earlier phone palette, illustrations and navigation below are historical references.
+
+## Initial gallery concepts
 
 The working name is Vault. Give it the feel of a small photo album, with warm paper, deep green ink, expressive headings and one terracotta action. Keep attention on the photographs. The lock screen reveals no family names, account avatar, gallery counts or cloud status. The sample artwork and screen compositions were made for this proposal.
 

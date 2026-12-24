@@ -1,0 +1,93 @@
+import SwiftUI
+
+@main
+struct VaultApp: App {
+    @State private var session = DemoSession()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            VaultRoot(session: session)
+                .font(.dm(15))
+                .foregroundStyle(Color.ink)
+                .tint(Color.ink)
+                .buttonStyle(.plain)
+                .background(PrivacyCover(inactive: phase != .active))
+                .onChange(of: phase) { _, newPhase in
+                    if newPhase == .background { session.lock() }
+                }
+        }
+    }
+}
+
+// Cover the entire app window, including sheets presented above the root view.
+private struct PrivacyCover: UIViewRepresentable {
+    let inactive: Bool
+
+    func makeUIView(context: Context) -> UIView { UIView() }
+
+    func makeCoordinator() -> UIView {
+        let cover = UIView()
+        cover.backgroundColor = UIColor(Color.setupCanvas)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.accessibilityViewIsModal = true
+        return cover
+    }
+
+    func updateUIView(_ anchor: UIView, context: Context) {
+        let cover = context.coordinator
+        guard inactive, let window = anchor.window else {
+            cover.removeFromSuperview()
+            return
+        }
+        cover.frame = window.bounds
+        window.addSubview(cover)
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: UIView) {
+        coordinator.removeFromSuperview()
+    }
+}
+
+private struct VaultRoot: View {
+    let session: DemoSession
+
+    var body: some View {
+        screen
+            .alert("Practice vault", isPresented: Binding(
+                get: { session.notice != nil },
+                set: { if !$0 { session.notice = nil } }
+            )) {
+                Button("OK") { session.notice = nil }
+            } message: {
+                Text(session.notice ?? "")
+            }
+    }
+
+    @ViewBuilder private var screen: some View {
+        switch session.route {
+        case .welcome:
+            WelcomeView(begin: session.begin, unlock: session.lock)
+        case .draw:
+            PatternView(mode: .create, hideTrail: session.hideTrail, back: session.cancelDrawing,
+                        submit: session.propose, recover: session.showRecovery)
+        case .confirm(let pattern):
+            PatternView(mode: .confirm(pattern), hideTrail: session.hideTrail, back: session.retryDrawing,
+                        submit: session.confirm, recover: session.showRecovery)
+        case .words:
+            WordsView(session: session)
+        case .storage:
+            StorageView(session: session)
+        case .library(let library, let isNew):
+            LibraryRoot(library: library, session: session, firstVisit: isNew)
+        case .unlock:
+            PatternView(mode: .unlock, hideTrail: session.hideTrail, back: session.welcome,
+                        submit: session.unlock, recover: session.showRecovery, create: session.begin,
+                        openInvitation: { session.notice = "Invitations aren’t connected in this offline build." })
+        case .unknown(let pattern):
+            UnknownPatternView(retry: session.lock, create: { session.propose(pattern) })
+        case .recover:
+            RecoverView(session: session)
+        }
+    }
+}

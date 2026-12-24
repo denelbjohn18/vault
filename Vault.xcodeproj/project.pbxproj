@@ -1,0 +1,440 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		B4E3EF865A309018E2F3EA7C /* VaultTests proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 985959785319747668373CC6 /* Project */;
+			proxyType = 1;
+			remoteGlobalIDString = 5D55C415E356DD7B59F329AA;
+			remoteInfo = Vault;
+		};
+		EF081C734B97E2B858BF5056 /* VaultUITests proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 985959785319747668373CC6 /* Project */;
+			proxyType = 1;
+			remoteGlobalIDString = 5D55C415E356DD7B59F329AA;
+			remoteInfo = Vault;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		9AC3B5AD93CBC0305C62F78F /* Info.plist */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		05962BEEF6893E4C5639BBE4 /* Vault.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Vault.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		2CB8436DDF1FFFDFDC4A6556 /* VaultTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = VaultTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5DB7BEE33272A483880BB1F5 /* VaultUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = VaultUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		81DE4887583A0BDF93B50682 /* Vault sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Vault;
+			sourceTree = "<group>";
+		};
+		A2EF7B2E0C709E108110C173 /* VaultTests sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = VaultTests;
+			sourceTree = "<group>";
+		};
+		7BE26270EBD719D8E7F2EDA6 /* VaultUITests sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = VaultUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2BFC20E206E16E628D176DFC /* Vault Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5036FD031F523ACB7F3BC576 /* VaultTests Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F5C7840E01B2483C1512E4F4 /* VaultUITests Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		44CB005EE2E65D9CC817B0A0 /* Root */ = {
+			isa = PBXGroup;
+			children = (
+				81DE4887583A0BDF93B50682 /* Vault sources */,
+				A2EF7B2E0C709E108110C173 /* VaultTests sources */,
+				7BE26270EBD719D8E7F2EDA6 /* VaultUITests sources */,
+				9AC3B5AD93CBC0305C62F78F /* Info.plist */,
+				4EDC8BFAFC6BD936B849F38C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4EDC8BFAFC6BD936B849F38C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				05962BEEF6893E4C5639BBE4 /* Vault.app */,
+				2CB8436DDF1FFFDFDC4A6556 /* VaultTests.xctest */,
+				5DB7BEE33272A483880BB1F5 /* VaultUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5D55C415E356DD7B59F329AA /* Vault */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1806C8219F9C1FD76FEFD710 /* Vault configurations */;
+			buildPhases = (
+				04CBB60DF43DD89BE3C74BA5 /* Vault Sources */,
+				2BFC20E206E16E628D176DFC /* Vault Frameworks */,
+				AC97C07A2710D4FF353BA94B /* Vault Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				81DE4887583A0BDF93B50682 /* Vault sources */,
+			);
+			name = Vault;
+			productName = Vault;
+			productReference = 05962BEEF6893E4C5639BBE4 /* Vault.app */;
+			productType = "com.apple.product-type.application";
+		};
+		214FDD1127FB6B0708266D0B /* VaultTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D68D074A11C02D0958B1CA30 /* VaultTests configurations */;
+			buildPhases = (
+				1DFC8B7BF95DD18B6443F463 /* VaultTests Sources */,
+				5036FD031F523ACB7F3BC576 /* VaultTests Frameworks */,
+				78FB39BA0A1DD74920BD780E /* VaultTests Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				877A8816F010AD851D822798 /* VaultTests dependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A2EF7B2E0C709E108110C173 /* VaultTests sources */,
+			);
+			name = VaultTests;
+			productName = VaultTests;
+			productReference = 2CB8436DDF1FFFDFDC4A6556 /* VaultTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		10F87C6236EBDBAFCAAD267A /* VaultUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 798BE734D3EF1FB422B937EA /* VaultUITests configurations */;
+			buildPhases = (
+				35E1A047C56B38057A9F6871 /* VaultUITests Sources */,
+				F5C7840E01B2483C1512E4F4 /* VaultUITests Frameworks */,
+				4CAB2DB8573A773767D85A73 /* VaultUITests Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				6F74237F8409EE4DFBB8CA4C /* VaultUITests dependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				7BE26270EBD719D8E7F2EDA6 /* VaultUITests sources */,
+			);
+			name = VaultUITests;
+			productName = VaultUITests;
+			productReference = 5DB7BEE33272A483880BB1F5 /* VaultUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		985959785319747668373CC6 /* Project */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1600; LastUpgradeCheck = 1600; };
+			buildConfigurationList = 9CFF64D8AE28E83EB00193AA /* Project configurations */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 44CB005EE2E65D9CC817B0A0 /* Root */;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4EDC8BFAFC6BD936B849F38C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5D55C415E356DD7B59F329AA /* Vault */,
+				214FDD1127FB6B0708266D0B /* VaultTests */,
+				10F87C6236EBDBAFCAAD267A /* VaultUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AC97C07A2710D4FF353BA94B /* Vault Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		78FB39BA0A1DD74920BD780E /* VaultTests Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4CAB2DB8573A773767D85A73 /* VaultUITests Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		04CBB60DF43DD89BE3C74BA5 /* Vault Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1DFC8B7BF95DD18B6443F463 /* VaultTests Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		35E1A047C56B38057A9F6871 /* VaultUITests Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		877A8816F010AD851D822798 /* VaultTests dependency */ = {
+			isa = PBXTargetDependency;
+			target = 5D55C415E356DD7B59F329AA /* Vault */;
+			targetProxy = B4E3EF865A309018E2F3EA7C /* VaultTests proxy */;
+		};
+		6F74237F8409EE4DFBB8CA4C /* VaultUITests dependency */ = {
+			isa = PBXTargetDependency;
+			target = 5D55C415E356DD7B59F329AA /* Vault */;
+			targetProxy = EF081C734B97E2B858BF5056 /* VaultUITests proxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		E20609128BE34B268B1C1700 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		06D9FAC4492C016BD6137653 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		23B78BEC01F7F122BF57DFF0 /* Vault Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denelbjohn18.Vault;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Debug;
+		};
+		8CEFC69B1CDB4B401266EB4A /* Vault Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denelbjohn18.Vault;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+			};
+			name = Release;
+		};
+		87F1675AB61FBB4B1F271DF7 /* VaultTests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denelbjohn18.VaultTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Vault.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Vault";
+			};
+			name = Debug;
+		};
+		F83ED1894D3129538581770D /* VaultTests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denelbjohn18.VaultTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Vault.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Vault";
+			};
+			name = Release;
+		};
+		34331C77F071B9A2C397F001 /* VaultUITests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denelbjohn18.VaultUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = Vault;
+			};
+			name = Debug;
+		};
+		CD3D5437BFB56A9CF0BAC1B8 /* VaultUITests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.denelbjohn18.VaultUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				TEST_TARGET_NAME = Vault;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		9CFF64D8AE28E83EB00193AA /* Project configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E20609128BE34B268B1C1700 /* Project Debug */,
+				06D9FAC4492C016BD6137653 /* Project Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1806C8219F9C1FD76FEFD710 /* Vault configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				23B78BEC01F7F122BF57DFF0 /* Vault Debug */,
+				8CEFC69B1CDB4B401266EB4A /* Vault Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D68D074A11C02D0958B1CA30 /* VaultTests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				87F1675AB61FBB4B1F271DF7 /* VaultTests Debug */,
+				F83ED1894D3129538581770D /* VaultTests Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		798BE734D3EF1FB422B937EA /* VaultUITests configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				34331C77F071B9A2C397F001 /* VaultUITests Debug */,
+				CD3D5437BFB56A9CF0BAC1B8 /* VaultUITests Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 985959785319747668373CC6 /* Project */;
+}

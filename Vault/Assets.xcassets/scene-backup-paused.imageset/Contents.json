@@ -1,0 +1,14 @@
+{
+  "images": [
+    {
+      "filename": "backup-paused@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
+    }
+  ],
+  "properties": {},
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

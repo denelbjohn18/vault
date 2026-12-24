@@ -1,0 +1,488 @@
+import SwiftUI
+
+struct LibraryView: View {
+    let tab: LibraryTab
+    let samples: [Int]
+    @Binding var favorites: Set<Int>
+    @Binding var folders: [String: [Int]]
+    let hideFilenames: Bool
+    let lock: () -> Void
+    let add: () -> Void
+
+    private enum Page: Hashable, Identifiable {
+        case folder(String), search, select([Int]), move, viewer([Int], Int)
+        var id: Self { self }
+    }
+
+    @State private var cover: Page?
+    @State private var path: [Page] = []
+    @State private var filter = "All"
+    @State private var query = ""
+    @State private var selection: Set<Int> = []
+    @State private var creatingFolder = false
+    @State private var folderName = ""
+    @State private var sharePreview = false
+
+    var body: some View {
+        Group {
+            if tab == .folders {
+                folderList(moving: false)
+            } else {
+                files()
+            }
+        }
+        .onChange(of: tab) { _, _ in
+            filter = "All"
+            creatingFolder = false
+            folderName = ""
+        }
+        .fullScreenCover(item: $cover, onDismiss: clearPresentation) { first in
+            NavigationStack(path: $path) {
+                destination(first)
+                    .navigationDestination(for: Page.self) { destination($0) }
+            }
+        }
+    }
+
+    private func clearPresentation() {
+        path = []
+        selection = []
+        query = ""
+        creatingFolder = false
+        folderName = ""
+        sharePreview = false
+    }
+
+    private func contents(of title: String) -> [Int] {
+        let members = folders[title] ?? []
+        return samples.filter(members.contains)
+    }
+
+    private func open(_ page: Page) {
+        if cover == nil { cover = page } else { path.append(page) }
+    }
+
+    private func back() {
+        if path.isEmpty { cover = nil } else { path.removeLast() }
+    }
+
+    private func destination(_ page: Page) -> some View {
+        Group {
+            switch page {
+            case .folder(let name): files(in: name)
+            case .search: search
+            case .select(let ids): select(ids)
+            case .move: folderList(moving: true)
+            case .viewer(let ids, let index):
+                SampleViewer(ids: ids, index: index, favorites: $favorites, hideFilenames: hideFilenames, back: back)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private func files(in folder: String? = nil) -> some View {
+        let source = folder.map { contents(of: $0) } ?? samples
+        let visible = source.filter { id in
+            switch filter {
+            case "Photos": id != 3
+            case "Videos": id == 3
+            case "Favorites": favorites.contains(id)
+            default: true
+            }
+        }
+        let days = [("Today", 10...12), ("Sat, 12 July", 1...3), ("Fri, 11 July", 4...6), ("Thu, 10 July", 7...9)]
+        let groups = days.map { title, range in (title, visible.filter(range.contains)) }
+        let ordered = groups.flatMap { $0.1 }
+        return libraryPage(bottom: folder == nil ? 170 : 40) {
+            bar(hasBack: folder != nil) {
+                chip("Select", size: 15) {
+                    selection = []
+                    open(.select(ordered))
+                }
+                .disabled(ordered.isEmpty)
+                .opacity(ordered.isEmpty ? 0.35 : 1)
+                RoundButton(name: "Search", icon: "magnifying-glass") {
+                    query = ""
+                    open(.search)
+                }
+                RoundButton(name: "Lock now", icon: "lock-simple", action: lock)
+            }
+            heading(folder ?? "your files.", subtitle: "Only in this vault.")
+            chips(["All", "Photos", "Videos", "Favorites"], active: filter) { filter = $0 }
+                .padding(.bottom, 6)
+            ForEach(groups, id: \.0) { title, ids in
+                if !ids.isEmpty {
+                    Text(title)
+                        .font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                        .padding(.horizontal, 7).padding(.vertical, 9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    grid(ids, scope: ordered)
+                }
+            }
+            if ordered.isEmpty {
+                VStack(spacing: 12) {
+                    Illustration(name: "file-search")
+                    if filter != "All" {
+                        Text("No matching files.")
+                        Button("Show all files") { filter = "All" }
+                    } else if folder != nil {
+                        Text("No files yet. Select items in Files and choose Move to folder.")
+                    } else {
+                        Button("Add files", action: add)
+                    }
+                }
+                .font(.dm(14)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    private var search: some View {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let results = samples.filter { term.isEmpty || fixture($0).keywords.localizedCaseInsensitiveContains(term) }
+        return libraryPage {
+            bar(hasBack: true) { EmptyView() }
+            heading("search.", face: term.isEmpty ? "searching" : results.isEmpty ? "focused" : "happy")
+            HStack(spacing: 10) {
+                icon("magnifying-glass")
+                TextField("Search this vault", text: $query)
+                    .autocorrectionDisabled().submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: { icon("x", 18).frame(width: 44, height: 44) }
+                        .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 16).frame(minHeight: 52).background(.white, in: Capsule())
+            chips(["Coast", "Blue", "Town", "Lemon"]) { query = $0 }
+                .padding(.top, 16).padding(.bottom, 27)
+            if results.isEmpty {
+                VStack(spacing: 15) {
+                    Text("No matches").font(.dm(17, .semibold))
+                    Text("Try another word or tap a suggestion above.")
+                        .font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                }
+                .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+            } else {
+                grid(results, scope: results)
+            }
+        }
+    }
+
+    private func grid(_ ids: [Int], scope: [Int], selecting: Bool = false) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
+            ForEach(ids, id: \.self) { id in
+                let selected = selection.contains(id)
+                Button {
+                    if selecting {
+                        if selected { selection.remove(id) } else { selection.insert(id) }
+                    } else if let index = scope.firstIndex(of: id) {
+                        open(.viewer(scope, index))
+                    }
+                } label: {
+                    Image("sample-\(id)").resizable().aspectRatio(1, contentMode: .fit)
+                        .clipShape(.rect(cornerRadius: 10))
+                        .overlay(alignment: selecting ? .topTrailing : .bottomTrailing) {
+                            Group {
+                                if selecting {
+                                    Circle().fill(selected ? Color.ink : .black.opacity(0.07))
+                                        .overlay { if selected { icon("check", 17) } }
+                                        .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+                                        .frame(width: 25, height: 25)
+                                } else if id == 3 {
+                                    Text("0:24").font(.dm(10)).padding(4)
+                                        .background(.black.opacity(0.55), in: .rect(cornerRadius: 5))
+                                } else if favorites.contains(id) {
+                                    icon("heart-fill", 15)
+                                }
+                            }
+                            .foregroundStyle(.white).shadow(color: .black.opacity(0.3), radius: 4).padding(7)
+                        }
+                }
+                .accessibilityLabel(hideFilenames ? "Private item" : fixture(id).name)
+                .accessibilityValue(id == 3 ? "Video poster" : favorites.contains(id) ? "Favorite" : "")
+                .accessibilityAddTraits(selecting && selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func select(_ ids: [Int]) -> some View {
+        let all = selection.count == ids.count
+        return libraryPage {
+            bar(hasBack: true) {
+                chip(all ? "Clear" : "Select all", size: 15) { selection = all ? [] : Set(ids) }
+            }
+            heading("\(selection.count) selected.", face: selection.isEmpty ? "curious" : "happy")
+            grid(ids, scope: ids, selecting: true)
+            Spacer(minLength: 16)
+            VStack(spacing: 0) {
+                Button("Share selection") { sharePreview = true }
+                    .buttonStyle(VaultActionStyle())
+                Button("Move to folder") { open(.move) }
+                    .font(.dm(14, .medium)).frame(minHeight: 44)
+                    .opacity(selection.isEmpty ? 0.35 : 1)
+            }
+            .disabled(selection.isEmpty)
+            .frame(maxWidth: .infinity)
+            .alert("Sharing preview", isPresented: $sharePreview) {
+                Button("OK", role: .cancel) {}
+            } message: { Text("These are sample files. Nothing was shared.") }
+        }
+    }
+
+    private func folderList(moving: Bool) -> some View {
+        let name = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let duplicate = folders.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        return libraryPage(bottom: moving ? 40 : 126) {
+            bar(hasBack: moving) {
+                RoundButton(name: "New folder", icon: "folder-plus") {
+                    folderName = ""
+                    creatingFolder.toggle()
+                }
+            }
+            heading(moving ? "move to." : "folders.", subtitle: "Folders in this vault.", face: "curious")
+            if creatingFolder {
+                HStack {
+                    TextField("Folder name", text: $folderName)
+                        .padding(.horizontal, 16).frame(minHeight: 52).background(.white, in: Capsule())
+                    Button {
+                        folders[name] = []
+                        creatingFolder = false
+                        folderName = ""
+                    } label: {
+                        icon("check").foregroundStyle(.white)
+                            .frame(width: 44, height: 44).background(Color.ink, in: Circle())
+                    }
+                    .accessibilityLabel("Create folder").disabled(name.isEmpty || duplicate)
+                    .opacity(name.isEmpty || duplicate ? 0.35 : 1)
+                }
+                .padding(.bottom, 16)
+                if duplicate {
+                    Text("Choose a new folder name.").font(.dm(13)).padding(.bottom, 8)
+                }
+            } else if folders.isEmpty {
+                Text("Tap the folder button above to create your first folder.")
+                    .font(.dm(14)).foregroundStyle(Color.secondaryInk)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 11) {
+                ForEach(folders.keys.sorted(), id: \.self) { title in
+                    let files = contents(of: title)
+                    Button {
+                        if moving {
+                            var updated = folders.mapValues { $0.filter { !selection.contains($0) } }
+                            updated[title, default: []] += samples.filter(selection.contains)
+                            assert(selection.isSubset(of: Set(updated[title] ?? [])))
+                            folders = updated
+                            cover = nil
+                        } else {
+                            filter = "All"
+                            open(.folder(title))
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
+                                if let first = files.first {
+                                    Image("sample-\(first)").resizable().scaledToFill()
+                                } else {
+                                    Image("scene-file-search").resizable().scaledToFit()
+                                }
+                            }.clipped().accessibilityHidden(true)
+                            Text(title).font(.dm(15, .semibold)).lineLimit(2)
+                                .padding(.horizontal, 13).padding(.top, 8)
+                            Text(files.count == 1 ? "1 item" : "\(files.count) items")
+                                .font(.dm(12)).foregroundStyle(Color.secondaryInk)
+                                .padding(.horizontal, 13).padding(.top, 2).padding(.bottom, 13)
+                        }
+                        .background(.white).clipShape(.rect(cornerRadius: 19))
+                    }
+                }
+            }
+        }
+    }
+
+    private func bar<Actions: View>(hasBack: Bool, @ViewBuilder actions: () -> Actions) -> some View {
+        HStack(spacing: 8) {
+            if hasBack { RoundButton(name: "Back", icon: "caret-left", action: back) }
+            Spacer(minLength: 0)
+            actions()
+        }
+        .frame(minHeight: 50).padding(.bottom, 14)
+    }
+}
+
+@MainActor
+private func libraryPage<Content: View>(bottom: CGFloat = 40, @ViewBuilder content: @escaping () -> Content) -> some View {
+    VaultPage(bottom: bottom, content: content)
+        .foregroundStyle(Color.ink).font(.dm(15)).buttonStyle(.plain)
+}
+
+@MainActor
+private func heading(_ title: String, subtitle: String? = nil, face: String? = nil) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+        PageTitle(text: title, face: face).padding(.trailing, 6)
+        if let subtitle { Text(subtitle).foregroundStyle(Color.secondaryInk).frame(minHeight: 22) }
+    }
+    .padding(.leading, 1).padding(.bottom, 18)
+}
+
+@MainActor
+private func icon(_ name: String, _ size: CGFloat = 22) -> some View {
+    Image("icon-\(name)").resizable().scaledToFit().frame(width: size, height: size)
+}
+
+@MainActor
+private func chips(_ names: [String], active: String? = nil, action: @escaping (String) -> Void) -> some View {
+    ScrollView(.horizontal) {
+        HStack(spacing: 7) {
+            ForEach(names, id: \.self) { name in
+                chip(name, selected: name == active) { action(name) }
+            }
+        }
+    }.scrollIndicators(.hidden)
+}
+
+@MainActor
+private func chip(_ title: String, size: CGFloat = 13, selected: Bool = false, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Text(title).font(.dm(size, .medium)).foregroundStyle(selected ? Color.white : .ink)
+            .padding(.horizontal, 15).frame(minHeight: 42)
+            .background(selected ? Color.black : .white, in: Capsule())
+    }
+    .accessibilityAddTraits(selected ? .isSelected : [])
+}
+
+private struct SampleViewer: View {
+    let ids: [Int]
+    @State var index: Int
+    @Binding var favorites: Set<Int>
+    let hideFilenames: Bool
+    let back: () -> Void
+
+    @State private var notice = ""
+    @State private var toast = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var item: Int { ids[index] }
+    private var saved: Bool { favorites.contains(item) }
+    private func name(_ id: Int) -> String { hideFilenames ? "Private item" : fixture(id).name }
+
+    var body: some View {
+        libraryPage {
+            HStack {
+                RoundButton(name: "Back", icon: "caret-left", action: back)
+                Text(name(item)).font(.dm(18, .bold)).tracking(-0.5)
+                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
+                RoundButton(name: "Item details", icon: "info") {
+                    notice = "\(name(item))\nSynthetic \(item == 3 ? "video poster" : "photo")"
+                }
+            }
+            .frame(minHeight: 50).padding(.bottom, 14)
+            Spacer(minLength: 12)
+            Color.clear.aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    TabView(selection: $index) {
+                        ForEach(ids.indices, id: \.self) { position in
+                            Image("sample-\(ids[position])").resizable().scaledToFit()
+                                .accessibilityLabel(name(ids[position])).tag(position)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                }
+                .clipShape(.rect(cornerRadius: 21))
+            HStack {
+                RoundButton(name: "Previous item", icon: "caret-left") { index = (index + ids.count - 1) % ids.count }
+                Spacer()
+                Text("\(index + 1) of \(ids.count)").font(.dm(12)).foregroundStyle(Color.secondaryInk)
+                Spacer()
+                RoundButton(name: "Next item", icon: "caret-right") { index = (index + 1) % ids.count }
+            }
+            .disabled(ids.count == 1).padding(.top, 16)
+            Spacer(minLength: 12)
+            HStack(spacing: 4) {
+                ForEach(ids.indices, id: \.self) { position in
+                    Button { index = position } label: {
+                        Image("sample-\(ids[position])").resizable().scaledToFit()
+                            .frame(maxWidth: 37).clipShape(.rect(cornerRadius: 5))
+                            .overlay {
+                                if position == index {
+                                    RoundedRectangle(cornerRadius: 7).stroke(Color.ink, lineWidth: 2).padding(-2)
+                                }
+                            }
+                    }
+                    .accessibilityLabel(name(ids[position]))
+                    .accessibilityAddTraits(position == index ? .isSelected : [])
+                }
+            }
+            .frame(maxWidth: .infinity).padding(.horizontal, -7).padding(.top, 27).padding(.bottom, 19)
+            HStack(spacing: 0) {
+                tool(saved ? "heart-fill" : "heart", saved ? "Saved" : "Favorite") {
+                    if saved {
+                        favorites.remove(item)
+                        toast = "Removed from Favorites"
+                    } else {
+                        favorites.insert(item)
+                        toast = "Added to Favorites"
+                    }
+                }
+                .accessibilityHint(saved ? "Remove from Favorites" : "Add to Favorites")
+                tool("sliders-horizontal", "Edit") { notice = "Editing is unavailable in this preview." }
+                tool("export", "Share") { notice = "This is a sample file. Nothing was shared." }
+            }
+            .padding(5).background(.white, in: Capsule())
+            if item == 3 {
+                Text("Video poster · preview only").font(.dm(14, .medium))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .alert("Sample preview", isPresented: Binding(get: { !notice.isEmpty }, set: { if !$0 { notice = "" } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(notice) }
+        .overlay(alignment: .bottom) {
+            if !toast.isEmpty {
+                HStack(spacing: 10) {
+                    Image("toast-favorite").resizable().scaledToFit().frame(width: 28, height: 31)
+                        .accessibilityHidden(true)
+                        .keyframeAnimator(initialValue: CGFloat.zero, repeating: false) { [reduceMotion] view, height in
+                            view.offset(y: reduceMotion ? 0 : height)
+                        } keyframes: { _ in
+                            CubicKeyframe(-6, duration: 0.2)
+                            CubicKeyframe(0, duration: 0.3)
+                        }
+                    Text(toast).font(.dm(13)).foregroundStyle(.white)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .background(Color.ink, in: .rect(cornerRadius: 22))
+                .padding(.bottom, 71).allowsHitTesting(false)
+                .task(id: toast) {
+                    AccessibilityNotification.Announcement(toast).post()
+                    try? await Task.sleep(for: .seconds(2.4))
+                    if !Task.isCancelled { toast = "" }
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: toast)
+    }
+
+    private func tool(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                icon(symbol)
+                Text(title).font(.dm(11, .medium))
+            }
+            .frame(maxWidth: .infinity, minHeight: 51).contentShape(Rectangle())
+        }
+    }
+}
+
+private let fixtures = [
+    ("Blue hour", "sea coast sailboat blue"), ("Lemon grove", "fruit garden yellow"),
+    ("The breakers", "sea coast wave blue"), ("Blue shutters", "town window blue"),
+    ("Evening walk", "beach friends sunset sea"), ("First coffee", "morning coffee table"),
+    ("Bike ride", "town bicycle black white"), ("The headland", "sea coast hills blue"),
+    ("Quiet sky", "sunset cloud sea"), ("Poppy field", "poppies red flowers"),
+    ("Through the arch", "architecture town sea"), ("Night ferry", "night boat moon")
+]
+
+private func fixture(_ id: Int) -> (name: String, keywords: String) {
+    guard fixtures.indices.contains(id - 1) else { return ("Private item", "") }
+    let (name, tags) = fixtures[id - 1]
+    return (name, tags + " " + name)
+}

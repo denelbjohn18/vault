@@ -1,0 +1,29 @@
+name: Vault iOS
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Vault on an available iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          print(next(device["udid"] for runtime in reversed(runtimes)
+              if ".iOS-" in runtime for device in runtimes[runtime]
+              if device["name"].startswith("iPhone")))
+          ')
+          xcodebuild -project Vault.xcodeproj -scheme Vault \
+            -destination "platform=iOS Simulator,id=$device" \
+            -parallel-testing-enabled NO test
