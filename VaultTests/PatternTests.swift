@@ -4,17 +4,26 @@ import Testing
 
 @MainActor
 struct PatternTests {
-    @Test func eightUniqueDotsEnableSubmissionAndRetracingUndoesOneStep() {
+    @Test func strictCreationRequiresTwoTurnsAndRetracingUndoesOneStep() {
         var draft = PatternDraft()
         for dot in [-1, 0, 1, 2, 3, 4, 9, 14, 14, 2, 25] { draft.select(dot) }
         #expect(draft.dots == [0, 1, 2, 3, 4, 9, 14])
-        #expect(!draft.ready)
+        #expect(!PatternRule.strict.accepts(draft.dots))
 
-        draft.select(19)
-        #expect(draft.ready)
+        draft.select(13)
+        #expect(PatternRule.strict.accepts(draft.dots))
         draft.select(14)
-        #expect(!draft.ready)
+        #expect(!PatternRule.strict.accepts(draft.dots))
         #expect(draft.dots.last == 14)
+    }
+
+    @Test func relaxedAllowsJumpsButBothModesRequireTurns() {
+        let jumps = [0, 4, 8, 12, 16, 20]
+        #expect(PatternRule.relaxed.accepts(jumps))
+        #expect(!PatternRule.strict.accepts(jumps + [21, 22]))
+        #expect(!PatternRule.strict.accepts([0, 1, 2, 3, 4, 9, 14, 19]))
+        #expect(!PatternRule.relaxed.accepts([1, 2, 3, 4, 5, 1]))
+        #expect(!PatternRule.relaxed.accepts([0, 1, 2, 3, 8]))
     }
 
     @Test(arguments: [CGFloat(320), CGFloat(288)])

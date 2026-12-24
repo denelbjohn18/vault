@@ -1,0 +1,137 @@
+import Security
+import Testing
+import UIKit
+@testable import Vault
+
+@MainActor
+struct VaultSessionTests {
+    let service = "SessionTests." + UUID().uuidString
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let first = [0, 1, 2, 3, 4, 9, 14, 13]
+    let second = [21, 22, 23, 24, 19, 14, 13, 12]
+    private var defaults: UserDefaults { UserDefaults(suiteName: service)! }
+
+    private func launch() -> VaultSession {
+        VaultSession(store: OfflineStore(root: root, service: service), defaults: defaults)
+    }
+
+    private func cleanup() {
+        defaults.removePersistentDomain(forName: service)
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
+                       kSecAttrService as String: service] as CFDictionary)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private struct UnexpectedRoute: Error {}
+
+    @Test func restartRecoverAndExportPreservesOriginalPNG() async throws {
+        defer { cleanup() }
+        let session = launch()
+        session.start()
+        await session.operation?.value
+        guard case .welcome = session.route else { throw UnexpectedRoute() }
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        let words = session.words
+        #expect(RecoveryWords.validLength(words))
+        session.checkWords()
+        session.verify("this is a different collection of nine test words")
+        #expect(session.notice != nil)
+        guard case .verifyWords = session.route else { throw UnexpectedRoute() }
+        session.notice = nil
+        session.verify(words.uppercased())
+        session.finish()
+        await session.operation?.value
+        guard case .library(let library, true) = session.route else { throw UnexpectedRoute() }
+        #expect(session.words.isEmpty && session.pendingPattern.isEmpty)
+        session.hideTrail = true
+        let created = await library.change { $0.folders["Trip"] = [] }
+        #expect(created)
+        try await library.add([10, 11], to: "Trip")
+        let changed = await library.change {
+            $0.favorites.insert(10)
+            $0.hideFilenames = true
+        }
+        #expect(changed)
+        session.lock()
+        #expect(library.originals.isEmpty && library.samples.isEmpty)
+
+        let reopened = launch()
+        #expect(reopened.hideTrail)
+        reopened.start()
+        await reopened.operation?.value
+        guard case .unlock = reopened.route else { throw UnexpectedRoute() }
+        reopened.showRecovery()
+        reopened.recover("\n" + words.uppercased() + " ")
+        await reopened.operation?.value
+        guard case .draw = reopened.route else { throw UnexpectedRoute() }
+        reopened.propose(second)
+        reopened.confirm(second)
+        await reopened.operation?.value
+        guard case .library(let restored, false) = reopened.route else { throw UnexpectedRoute() }
+        #expect(restored.folders["Trip"] == [10, 11])
+        #expect(restored.favorites == [10] && restored.hideFilenames)
+        let review = ExportSession()
+        review.review([10], originals: restored.originals)
+        let file = try #require(review.files.first)
+        let source = try #require(Bundle.main.url(forResource: "fixture-10", withExtension: "png"))
+        let exported = try file.original()
+        #expect(exported == (try Data(contentsOf: source)))
+        review.clear()
+        reopened.lock()
+        reopened.unlock(first)
+        await reopened.operation?.value
+        guard case .unknown = reopened.route else { throw UnexpectedRoute() }
+    }
+
+    @Test func unfinishedSetupAndLateCompletionStayLocked() async throws {
+        defer { cleanup() }
+        let session = launch()
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        session.checkWords()
+        session.verify(session.words)
+        session.finish()
+        let pending = session.operation
+        session.lock()
+        await pending?.value
+        guard case .unlock = session.route else { throw UnexpectedRoute() }
+        #expect(session.words.isEmpty && session.pendingPattern.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: root.path))
+    }
+
+    @Test func delaySurvivesReopeningAndExpires() {
+        defer { cleanup() }
+        let delay = RecoveryDelay(defaults: defaults)
+        let now = Date(timeIntervalSince1970: 12345)
+        for _ in 0..<3 { delay.failed(at: now) }
+        let next = RecoveryDelay(defaults: defaults)
+        #expect(next.remaining(at: now) == 10)
+        #expect(next.remaining(at: now.addingTimeInterval(10)) == 0)
+        next.reset()
+        #expect(next.remaining(at: now) == 0)
+    }
+
+    @Test func invalidCatalogCannotPublishAPartialLibrary() {
+        let catalog = LibraryCatalog(samples: [1, 2], favorites: [3])
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resources: [:]) }
+    }
+
+    @Test func approvedAssetsLoadOnDevice() {
+        let faces = ["DMSans9pt-Regular", "DMSans9pt-Medium", "DMSans9pt-SemiBold",
+                     "DMSans9pt-Bold", "DMSans9pt-ExtraBold", "ManropeExtraLight-Medium",
+                     "ManropeExtraLight-ExtraBold", "PlusJakartaSans-ExtraBold"]
+        for name in faces {
+            #expect(UIFont(name: name, size: 16) != nil, "Missing font \(name)")
+        }
+        for id in 1...12 {
+            #expect(Bundle.main.url(forResource: "fixture-\(id)", withExtension: "png") != nil)
+        }
+        for name in ["scene-welcome", "face-curious", "toast-favorite", "icon-images"]
+            + (1...12).map({ "sample-\($0)" }) {
+            #expect(UIImage(named: name) != nil, "Missing image \(name)")
+        }
+    }
+}

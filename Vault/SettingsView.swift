@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var library: SampleLibrary
-    @Bindable var session: DemoSession
+    @Bindable var session: VaultSession
     let back: () -> Void
     @State private var page: Detail?
     @State private var message: String?
@@ -30,7 +30,7 @@ struct SettingsView: View {
                 }
                 row("users", "Shared files") { message = "Sharing is unavailable in this offline build." }
                 row("key", "Recovery words") {
-                    message = "Practice words are shown during setup only. Choose Recover on the lock screen to use them."
+                    message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
                 }
                 row("dots-nine", "Change pattern") { session.showRecovery() }
             }
@@ -48,6 +48,7 @@ struct SettingsView: View {
                 Spacer(minLength: 20)
                 Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
             }
+            .disabled(library.saving)
             .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
         }
     }
@@ -61,7 +62,7 @@ struct SettingsView: View {
                 Spacer()
                 Text("Immediately").font(.dm(13)).foregroundStyle(Color.secondaryInk)
             }.modifier(SettingsRow())
-            Toggle("Hide filenames", isOn: $library.hideFilenames).modifier(SettingsRow())
+            Toggle("Hide filenames", isOn: preference(\.hideFilenames)).modifier(SettingsRow())
             Toggle("Hide pattern trail", isOn: $session.hideTrail).modifier(SettingsRow())
             HStack {
                 Text("Duress pattern")
@@ -80,7 +81,7 @@ struct SettingsView: View {
         subtitle("Only this vault.")
         Illustration(name: library.backupPreview ? "backup-enabled" : "backup")
         panel {
-            Toggle(isOn: $library.backupPreview) {
+            Toggle(isOn: preference(\.backupPreview)) {
                 VStack(alignment: .leading) {
                     Text("Encrypted iCloud backup")
                     Text("Sample setting").font(.dm(12)).foregroundStyle(Color.secondaryInk)
@@ -88,11 +89,17 @@ struct SettingsView: View {
             }
             .tint(Color.switchOn).modifier(SettingsRow())
         }
-        subtitle("This preview never uploads data. All sample vaults reset on relaunch.")
+        subtitle("This preference is saved locally. The preview never uploads data or makes a backup.")
             .padding(.top, 12)
         panel {
             row("clock-counter-clockwise", "Recover with words") { session.showRecovery() }
         }
+    }
+
+    private func preference(_ key: WritableKeyPath<LibraryCatalog, Bool>) -> Binding<Bool> {
+        Binding(get: { library.catalog[keyPath: key] }, set: { enabled in
+            Task { await library.change { $0[keyPath: key] = enabled } }
+        })
     }
 
     private func subtitle(_ text: String) -> some View {

@@ -2,15 +2,17 @@
 
 A proposed private photo and file library for iPhone and iPad. Each person gets an independent encrypted library and chooses what to back up, sync or share.
 
-**Phase 1** · The native SwiftUI app uses bundled sample images and disposable practice patterns. It has no encrypted storage. Quitting the app clears all vaults. Keep real files and credentials out of this build.
+**Offline storage milestone** · Local sample vaults now survive restarts. They use a pattern and a separate nine-word recovery route. Keep real credentials and personal files out of this experimental build. There is no backup, migration or independent security signoff.
 
 ![Vault on iPhone showing Welcome, import completion, Files and a shared invitation](docs/design/vault-ui/reference/overview.png)
 
 ## Run the iOS app
 
-Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode, select the **Vault** scheme and an iPhone simulator, then press **⌘R**. Choose **Begin**, tap eight different dots and repeat the pattern. Continue through the practice words and storage choice, then add two sample photos. Use **⌘U** to run the unit and interface tests.
+Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode, select **Vault** and an iPhone simulator, then press **⌘R**. Choose **Begin**, draw a pattern with eight adjacent dots and two turns, and repeat it. Write down all nine words, re-enter them and choose local storage. Add two synthetic photos. Press **⌘U** to run the tests.
 
-The [Phase 1 guide](docs/phase-1.md) lists the working paths, preview limits and next engineering checks. The [design audit](docs/reviews/phase-1-design-audit.md) maps all 74 requirements to the approved handoff.
+[Try recovery and export](docs/offline-vault.md) · [Security architecture review](docs/reviews/security-architecture.md) · [Export review and limitations](docs/reviews/offline-export.md)
+
+The [Phase 1 guide](docs/phase-1.md) describes the preceding UI prototype. The [design audit](docs/reviews/phase-1-design-audit.md) maps all 74 requirements to the approved handoff.
 
 ## Design and planning
 
@@ -28,6 +30,6 @@ Read the [build plan](docs/build-plan.md), explore the [system diagram](docs/sys
 
 ## First contribution
 
-Start with the offline photo round trip. Import a synthetic image, lock the vault, restart, recover access and export a byte-identical copy. Verify that canceling a write preserves the last complete version.
+Rehearse the offline photo round trip on signed test devices. Compare the saved Files output with its bundled PNG using the [offline guide](docs/offline-vault.md). Interrupt a write and verify that the last complete version survives.
 
 Include the checklist ID and verification steps in each pull request. Use synthetic fixtures only. Keep personal media, recovery words, device identifiers and signing materials out of commits and issues.

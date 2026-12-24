@@ -1,8 +1,38 @@
 import SwiftUI
 
+enum PatternRule {
+    case strict, relaxed
+
+    func guidance(for dots: [Int]) -> String? {
+        let minimum = self == .strict ? 8 : 6
+        var last: (x: Int, y: Int)?
+        var turns = 0
+        for (a, b) in zip(dots, dots.dropFirst()) {
+            let dx = b % 5 - a % 5, dy = b / 5 - a / 5
+            if self == .strict && max(abs(dx), abs(dy)) > 1 {
+                return "Use adjacent dots or switch to relaxed mode."
+            }
+            if let last, last.x * dy != last.y * dx || last.x * dx + last.y * dy < 0 { turns += 1 }
+            last = (dx, dy)
+        }
+        if dots.count < minimum {
+            return dots.isEmpty ? "Tap or draw through at least \(minimum) dots" : "\(dots.count) of \(minimum) dots"
+        }
+        if turns < (self == .strict ? 2 : 1) {
+            return self == .strict ? "Include at least two turns." : "Include at least one turn."
+        }
+        return nil
+    }
+
+    func accepts(_ dots: [Int]) -> Bool {
+        dots.count <= 25 && Set(dots).count == dots.count &&
+            dots.allSatisfy { (0..<25).contains($0) } && guidance(for: dots) == nil
+    }
+}
+
 struct PatternDraft {
     private(set) var dots: [Int] = []
-    var ready: Bool { dots.count >= 8 }
+    var ready: Bool { dots.count >= 6 }
 
     mutating func select(_ dot: Int) {
         guard (0..<25).contains(dot) else { return }
@@ -59,13 +89,20 @@ struct PatternView: View {
 
     @Environment(\.scenePhase) private var phase
     @State private var draft = PatternDraft()
+    @State private var rule: PatternRule = .strict
     @State private var mismatch = false
     @State private var blinking = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var eligible: Bool {
+        if case .create = mode { return rule.accepts(draft.dots) }
+        return draft.ready
+    }
+
     private var progress: String {
-        if draft.dots.isEmpty { return "Tap or draw through at least 8 dots" }
-        return draft.ready ? "Ready to continue" : "\(draft.dots.count) of 8 dots"
+        if case .create = mode { return rule.guidance(for: draft.dots) ?? "Ready to continue" }
+        if draft.dots.isEmpty { return "Tap or draw your pattern" }
+        return eligible ? "Ready to continue" : "\(draft.dots.count) dots"
     }
 
     var body: some View {
@@ -84,6 +121,13 @@ struct PatternView: View {
                         .foregroundStyle(Color.secondaryInk)
                         .frame(minHeight: 22)
                         .padding(.top, 16)
+                    if case .create = mode {
+                        Button(rule == .strict ? "Strict · Adjacent dots, two turns" : "Relaxed · Jumps allowed, one turn") {
+                            rule = rule == .strict ? .relaxed : .strict
+                        }
+                        .font(.dm(13, .medium)).frame(minHeight: 44)
+                        .accessibilityHint("Switch between strict and relaxed creation rules")
+                    }
                     pad(side: min(320, max(0, geometry.size.width - 32)))
                         .padding(.top, 24)
                     Button {
@@ -207,7 +251,7 @@ struct PatternView: View {
 
     @ViewBuilder private var actions: some View {
         Button(mode.action) {
-            guard draft.ready else { return }
+            guard eligible else { return }
             if case let .confirm(expected) = mode, !draft.confirm(expected) {
                 mismatch = true
                 return
@@ -215,7 +259,7 @@ struct PatternView: View {
             submit(draft.dots)
         }
         .buttonStyle(VaultActionStyle())
-        .disabled(!draft.ready)
+        .disabled(!eligible)
 
         if case .unlock = mode {
             HStack(spacing: 8) {
@@ -224,7 +268,7 @@ struct PatternView: View {
             }
             .font(.dm(15, .medium))
         } else {
-            Text("Practice only. Use a made-up pattern.")
+            Text("Sample files only. Use a new pattern.")
                 .font(.dm(12))
                 .foregroundStyle(Color.secondaryInk)
                 .frame(minHeight: 18)

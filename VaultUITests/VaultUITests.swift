@@ -3,7 +3,8 @@ import XCTest
 @MainActor
 final class VaultUITests: XCTestCase {
     private let app = XCUIApplication()
-    private let pattern = [0, 1, 2, 3, 4, 9, 14, 19]
+    private let pattern = [0, 1, 2, 3, 4, 9, 14, 13]
+    private var recoveryWords = ""
 
     func testImportLockUnlockAndRelaunch() {
         beginSetup()
@@ -14,6 +15,11 @@ final class VaultUITests: XCTestCase {
 
         capture("Files")
         tap("Poppy field")
+        tap("export.viewer")
+        expectText("review export.")
+        expectText("Sample-10.png")
+        capture("Review export")
+        tap("export.cancel")
         tap("Next item")
         expectText("Through the arch")
         tap("Favorite")
@@ -28,13 +34,38 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["your files."].exists)
         enter(pattern, submit: "Unlock")
         expectText("your files.")
-        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["Through the arch"].exists)
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 5))
+        expectText("unlock.")
         XCTAssertFalse(app.staticTexts["your files."].exists)
+        tap("Recover")
+        enterWords()
+        let replacement = Array(pattern.reversed())
+        enter(replacement, submit: "Continue")
+        enter(replacement, submit: "Confirm pattern")
+        expectText("your files.")
+        tap("Favorites")
+        XCTAssertTrue(app.buttons["Through the arch"].exists)
+        XCTAssertFalse(app.buttons["Poppy field"].exists)
+    }
+
+    func testCancelInFilesKeepsOriginal() {
+        beginSetup()
+        reviewFirstImport()
+        tap("import.commit")
+        tap("import.viewFiles")
+        tap("Poppy field")
+        tap("export.viewer")
+        tap("export.commit")
+        let cancel = app.navigationBars.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 30))
+        cancel.tap()
+        expectText("export canceled.")
+        tap("export.done")
+        expectText("Poppy field")
     }
 
     func testMismatchRetryAndUnknownPatternAfterBackgrounding() {
@@ -43,7 +74,7 @@ final class VaultUITests: XCTestCase {
         enter(wrong, submit: "Confirm pattern")
         expectText("Patterns differ. Try the second one again.")
         reviewFirstImport()
-        XCTAssertTrue(app.buttons["import.commit"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["import.commit"].waitForExistence(timeout: 12))
 
         XCUIDevice.shared.press(.home)
         app.activate()
@@ -58,8 +89,9 @@ final class VaultUITests: XCTestCase {
 
     private func beginSetup() {
         continueAfterFailure = false
+        app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
         app.launch()
-        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 12))
         capture("Welcome")
         tap("Begin")
         capture("Pattern")
@@ -68,16 +100,28 @@ final class VaultUITests: XCTestCase {
 
     private func reviewFirstImport() {
         enter(pattern, submit: "Confirm pattern")
+        let label = app.staticTexts["setup.words"]
+        XCTAssertTrue(label.waitForExistence(timeout: 12))
+        recoveryWords = label.label
         tap("setup.saved")
+        enterWords()
         tap("setup.continue")
         tap("Add your first items")
         tap("import.photos")
         tap("import.review")
     }
 
+    private func enterWords() {
+        let field = app.secureTextFields["words.entry"]
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap()
+        field.typeText(recoveryWords)
+        tap("words.submit")
+    }
+
     private func enter(_ dots: [Int], submit: String) {
         let button = app.buttons[submit]
-        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), "Missing \(submit)")
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 12), "Missing \(submit)")
         XCTAssertFalse(button.isEnabled)
         for dot in dots { app.buttons["pattern.dot.\(dot)"].tap() }
         XCTAssertTrue(button.isEnabled)
@@ -93,11 +137,11 @@ final class VaultUITests: XCTestCase {
 
     private func tap(_ name: String) {
         let button = app.buttons[name]
-        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), "Missing \(name)")
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 12), "Missing \(name)")
         button.tap()
     }
 
     private func expectText(_ text: String) {
-        XCTAssertTrue(app.staticTexts[text].exists || app.staticTexts[text].waitForExistence(timeout: 5), "Missing \(text)")
+        XCTAssertTrue(app.staticTexts[text].exists || app.staticTexts[text].waitForExistence(timeout: 12), "Missing \(text)")
     }
 }

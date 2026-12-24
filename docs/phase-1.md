@@ -1,5 +1,7 @@
 # Phase 1 · Native foundation
 
+This is the historical [Phase 1 baseline](https://github.com/denelbjohn18/vault/tree/0456c7815b066b9f83263b45751dc5e63bd25b53). See the [offline storage milestone](offline-vault.md) for the current app and recovery behavior.
+
 The [Xcode project](../Vault.xcodeproj) runs offline without an account, a developer team or a cloud container on the simulator. Use the shared **Vault** scheme in Xcode 27 with Swift 6. The minimum deployment target is iOS and iPadOS 17. This build uses the approved iPhone layout with a capped content width on iPad. A tablet sidebar and detail layout still need design approval.
 
 **Use disposable patterns and bundled samples only.** The app keeps practice words, patterns, preferences and library state in process memory. Locking dismisses private views. It does not encrypt or erase the underlying data. Quitting clears the session. Copying the nine practice words explicitly writes them to the local pasteboard with a two-minute expiry. The app has no Photos, camera, cloud, sharing or analytics integration.
@@ -18,7 +20,7 @@ The [Xcode project](../Vault.xcodeproj) runs offline without an account, a devel
 ## Where to work
 
 - [Design.swift](../Vault/Design.swift) contains type roles, colors, layout and controls. The [asset catalog](../Vault/Assets.xcassets) uses the approved shield, squirrel artwork, Phosphor symbols and twelve synthetic illustrations. Native TrueType files were decompressed from the handoff’s WOFF2 files. The bundled licenses accompany the assets.
-- [VaultApp.swift](../Vault/VaultApp.swift) routes between setup, recovery, unlock and a single library. It covers the app window while inactive and locks on background. [DemoSession.swift](../Vault/DemoSession.swift) owns the disposable records. Replace that boundary before allowing personal content.
+- [VaultApp.swift](../Vault/VaultApp.swift) routes between setup, recovery, unlock and a single library. It covers the app window while inactive and locks on background. [DemoSession.swift](https://github.com/denelbjohn18/vault/blob/0456c7815b066b9f83263b45751dc5e63bd25b53/Vault/DemoSession.swift) owns the disposable records. Replace that boundary before allowing personal content.
 - [PatternView.swift](../Vault/PatternView.swift), [SetupViews.swift](../Vault/SetupViews.swift), [LibraryRoot.swift](../Vault/LibraryRoot.swift), [LibraryView.swift](../Vault/LibraryView.swift), [SampleImportView.swift](../Vault/SampleImportView.swift) and [SettingsView.swift](../Vault/SettingsView.swift) implement the native screens. The HTML tour is a reference only.
 - [Unit tests](../VaultTests) cover pattern rules, recovery, isolation, cleanup and asset loading. [UI tests](../VaultUITests) follow setup, sample import, favorites, locking, relaunch, mismatch and background interruption. Open the Xcode test report to see the retained simulator screenshots. The [GitHub workflow](../.github/workflows/ios.yml) runs the shared scheme on an available iPhone simulator after publication.
 

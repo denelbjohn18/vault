@@ -14,7 +14,7 @@ enum LibraryTab: String, CaseIterable {
 
 struct LibraryRoot: View {
     @Bindable var library: SampleLibrary
-    let session: DemoSession
+    let session: VaultSession
     @State private var tab: LibraryTab = .files
     @State private var importing = false
     let firstVisit: Bool
@@ -25,9 +25,7 @@ struct LibraryRoot: View {
             if firstVisit && library.samples.isEmpty {
                 empty
             } else {
-                LibraryView(tab: tab, samples: library.samples, favorites: $library.favorites,
-                            folders: $library.folders, hideFilenames: library.hideFilenames,
-                            lock: session.lock, add: { importing = true })
+                LibraryView(tab: tab, library: library, lock: session.lock, add: { importing = true })
                     .opacity(tab == .settings ? 0 : 1)
                     .allowsHitTesting(tab != .settings)
                     .accessibilityHidden(tab == .settings)
@@ -38,9 +36,16 @@ struct LibraryRoot: View {
             }
         }
         .background(Color.appCanvas.ignoresSafeArea())
+        .disabled(library.saving)
+        .onChange(of: library.writeFailed) { _, failed in
+            if failed {
+                session.lock()
+                session.notice = "The last change couldn’t be saved. Unlock to review the stored version."
+            }
+        }
         .fullScreenCover(isPresented: $importing) {
             SampleImportView(existing: library.samples, folders: library.folders.keys.sorted()) { ids, folder in
-                library.add(ids, to: folder)
+                try await library.add(ids, to: folder)
                 tab = .files
             } close: {
                 importing = false

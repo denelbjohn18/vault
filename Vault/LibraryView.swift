@@ -2,15 +2,17 @@ import SwiftUI
 
 struct LibraryView: View {
     let tab: LibraryTab
-    let samples: [Int]
-    @Binding var favorites: Set<Int>
-    @Binding var folders: [String: [Int]]
-    let hideFilenames: Bool
+    let library: SampleLibrary
+    private var samples: [Int] { library.samples }
+    private var originals: [Int: Data] { library.originals }
+    private var favorites: Set<Int> { library.favorites }
+    private var folders: [String: [Int]] { library.folders }
+    private var hideFilenames: Bool { library.hideFilenames }
     let lock: () -> Void
     let add: () -> Void
 
     private enum Page: Hashable, Identifiable {
-        case folder(String), search, select([Int]), move, viewer([Int], Int)
+        case folder(String), search, select([Int]), move, viewer([Int], Int), export([Int])
         var id: Self { self }
     }
 
@@ -21,7 +23,6 @@ struct LibraryView: View {
     @State private var selection: Set<Int> = []
     @State private var creatingFolder = false
     @State private var folderName = ""
-    @State private var sharePreview = false
 
     var body: some View {
         Group {
@@ -41,6 +42,7 @@ struct LibraryView: View {
                 destination(first)
                     .navigationDestination(for: Page.self) { destination($0) }
             }
+            .disabled(library.saving)
         }
     }
 
@@ -50,7 +52,6 @@ struct LibraryView: View {
         query = ""
         creatingFolder = false
         folderName = ""
-        sharePreview = false
     }
 
     private func contents(of title: String) -> [Int] {
@@ -73,8 +74,10 @@ struct LibraryView: View {
             case .search: search
             case .select(let ids): select(ids)
             case .move: folderList(moving: true)
+            case .export(let ids):
+                ExportReview(ids: ids, originals: originals, close: back)
             case .viewer(let ids, let index):
-                SampleViewer(ids: ids, index: index, favorites: $favorites, hideFilenames: hideFilenames, back: back)
+                SampleViewer(ids: ids, library: library, index: index, back: back, export: { open(.export([$0])) })
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -178,7 +181,7 @@ struct LibraryView: View {
                         open(.viewer(scope, index))
                     }
                 } label: {
-                    Image("sample-\(id)").resizable().aspectRatio(1, contentMode: .fit)
+                    originalImage(originals[id])
                         .clipShape(.rect(cornerRadius: 10))
                         .overlay(alignment: selecting ? .topTrailing : .bottomTrailing) {
                             Group {
@@ -214,17 +217,16 @@ struct LibraryView: View {
             grid(ids, scope: ids, selecting: true)
             Spacer(minLength: 16)
             VStack(spacing: 0) {
-                Button("Share selection") { sharePreview = true }
+                Button("Share selection") { open(.export(ids.filter(selection.contains))) }
                     .buttonStyle(VaultActionStyle())
+                    .accessibilityIdentifier("export.selection")
+                    .accessibilityHint("Review originals before exporting to Files")
                 Button("Move to folder") { open(.move) }
                     .font(.dm(14, .medium)).frame(minHeight: 44)
                     .opacity(selection.isEmpty ? 0.35 : 1)
             }
             .disabled(selection.isEmpty)
             .frame(maxWidth: .infinity)
-            .alert("Sharing preview", isPresented: $sharePreview) {
-                Button("OK", role: .cancel) {}
-            } message: { Text("These are sample files. Nothing was shared.") }
         }
     }
 
@@ -244,9 +246,12 @@ struct LibraryView: View {
                     TextField("Folder name", text: $folderName)
                         .padding(.horizontal, 16).frame(minHeight: 52).background(.white, in: Capsule())
                     Button {
-                        folders[name] = []
-                        creatingFolder = false
-                        folderName = ""
+                        Task {
+                            if await library.change({ $0.folders[name] = [] }) {
+                                creatingFolder = false
+                                folderName = ""
+                            }
+                        }
                     } label: {
                         icon("check").foregroundStyle(.white)
                             .frame(width: 44, height: 44).background(Color.ink, in: Circle())
@@ -270,8 +275,9 @@ struct LibraryView: View {
                             var updated = folders.mapValues { $0.filter { !selection.contains($0) } }
                             updated[title, default: []] += samples.filter(selection.contains)
                             assert(selection.isSubset(of: Set(updated[title] ?? [])))
-                            folders = updated
-                            cover = nil
+                            Task {
+                                if await library.change({ $0.folders = updated }) { cover = nil }
+                            }
                         } else {
                             filter = "All"
                             open(.folder(title))
@@ -280,7 +286,7 @@ struct LibraryView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
                                 if let first = files.first {
-                                    Image("sample-\(first)").resizable().scaledToFill()
+                                    originalImage(originals[first], mode: .fill)
                                 } else {
                                     Image("scene-file-search").resizable().scaledToFit()
                                 }
@@ -349,19 +355,31 @@ private func chip(_ title: String, size: CGFloat = 13, selected: Bool = false, a
     .accessibilityAddTraits(selected ? .isSelected : [])
 }
 
+@MainActor @ViewBuilder
+private func originalImage(_ data: Data?, mode: ContentMode = .fit) -> some View {
+    if let data, let image = UIImage(data: data) {
+        Image(uiImage: image).resizable().aspectRatio(1, contentMode: mode)
+    } else {
+        Color.white.aspectRatio(1, contentMode: mode)
+            .overlay { icon("warning").accessibilityLabel("Original unavailable") }
+    }
+}
+
 private struct SampleViewer: View {
     let ids: [Int]
+    let library: SampleLibrary
     @State var index: Int
-    @Binding var favorites: Set<Int>
-    let hideFilenames: Bool
+    private var originals: [Int: Data] { library.originals }
+    private var hideFilenames: Bool { library.hideFilenames }
     let back: () -> Void
+    let export: (Int) -> Void
 
     @State private var notice = ""
     @State private var toast = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var item: Int { ids[index] }
-    private var saved: Bool { favorites.contains(item) }
+    private var saved: Bool { library.favorites.contains(item) }
     private func name(_ id: Int) -> String { hideFilenames ? "Private item" : fixture(id).name }
 
     var body: some View {
@@ -380,7 +398,7 @@ private struct SampleViewer: View {
                 .overlay {
                     TabView(selection: $index) {
                         ForEach(ids.indices, id: \.self) { position in
-                            Image("sample-\(ids[position])").resizable().scaledToFit()
+                            originalImage(originals[ids[position]])
                                 .accessibilityLabel(name(ids[position])).tag(position)
                         }
                     }
@@ -399,7 +417,7 @@ private struct SampleViewer: View {
             HStack(spacing: 4) {
                 ForEach(ids.indices, id: \.self) { position in
                     Button { index = position } label: {
-                        Image("sample-\(ids[position])").resizable().scaledToFit()
+                        originalImage(originals[ids[position]])
                             .frame(maxWidth: 37).clipShape(.rect(cornerRadius: 5))
                             .overlay {
                                 if position == index {
@@ -414,17 +432,20 @@ private struct SampleViewer: View {
             .frame(maxWidth: .infinity).padding(.horizontal, -7).padding(.top, 27).padding(.bottom, 19)
             HStack(spacing: 0) {
                 tool(saved ? "heart-fill" : "heart", saved ? "Saved" : "Favorite") {
-                    if saved {
-                        favorites.remove(item)
-                        toast = "Removed from Favorites"
-                    } else {
-                        favorites.insert(item)
-                        toast = "Added to Favorites"
+                    let id = item, removing = saved
+                    Task {
+                        let changed = await library.change { catalog in
+                            if removing { catalog.favorites.remove(id) }
+                            else { catalog.favorites.insert(id) }
+                        }
+                        if changed { toast = removing ? "Removed from Favorites" : "Added to Favorites" }
                     }
                 }
                 .accessibilityHint(saved ? "Remove from Favorites" : "Add to Favorites")
                 tool("sliders-horizontal", "Edit") { notice = "Editing is unavailable in this preview." }
-                tool("export", "Share") { notice = "This is a sample file. Nothing was shared." }
+                tool("export", "Share") { export(item) }
+                    .accessibilityIdentifier("export.viewer")
+                    .accessibilityHint("Review the original before exporting to Files")
             }
             .padding(5).background(.white, in: Capsule())
             if item == 3 {

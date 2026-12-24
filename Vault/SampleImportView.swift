@@ -3,7 +3,7 @@ import SwiftUI
 struct SampleImportView: View {
     let existing: [Int]
     let folders: [String]
-    let commit: ([Int], String?) -> Void
+    let commit: ([Int], String?) async throws -> Void
     let close: () -> Void
 
     private enum Step: Hashable {
@@ -21,6 +21,8 @@ struct SampleImportView: View {
     @State private var selected: [Int] = []
     @State private var reviewing: [Int] = []
     @State private var destination: String?
+    @State private var saving = false
+    @State private var failed = false
     @State private var added = Set<Int>()
 
     private var available: [Int] {
@@ -47,10 +49,20 @@ struct SampleImportView: View {
         guard step == .review || step == .paused else { return }
         var remaining = Set(available)
         let batch = selected.filter { remaining.remove($0) != nil }
-        guard !batch.isEmpty else { return }
-        added.formUnion(batch)
-        step = .saved(batch.count)
-        commit(batch, destination)
+        guard !batch.isEmpty, !saving else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                try await commit(batch, destination)
+                added.formUnion(batch)
+                step = .saved(batch.count)
+            } catch StoreError.locked {
+                return
+            } catch {
+                failed = true
+            }
+        }
     }
 
     var body: some View {
@@ -64,6 +76,13 @@ struct SampleImportView: View {
             }
         }
         .id(step)
+        .disabled(saving)
+        .overlay { if saving { ProgressView("Verifying saved files…").padding().background(.regularMaterial) } }
+        .alert("Import couldn’t be saved", isPresented: $failed) {
+            Button("OK") {}
+        } message: {
+            Text("The previous vault is unchanged. Check free space and retry, or go back to cancel.")
+        }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: step == .add ? 36 : 0,
                                          topTrailingRadius: step == .add ? 36 : 0))
         .padding(.top, step == .add ? 19 : 0)

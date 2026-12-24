@@ -2,6 +2,8 @@
 
 **Status — proposed design for review.** Use synthetic media until the release gates below pass. No production implementation, independent audit or compatibility with another app’s data is implied.
 
+The running [offline build](offline-vault.md) implements a bounded snapshot for synthetic PNGs. Its local format is experimental. The larger streaming design below remains a proposal.
+
 ## What the reference documents
 
 Vaultaire describes [CommonCrypto PBKDF2-HMAC-SHA512, a random master key and CryptoKit AES-256-GCM](https://vaultaire.app/features/security-features/). It uses 600,000 iterations for a pattern with a device-wide salt and 800,000 for a normalized recovery phrase. Its [recovery description](https://vaultaire.app/features/secret-phrase/) includes a generated nine-word sentence, a portable encrypted envelope and encrypted Keychain storage for later display. Its [private CloudKit backup](https://vaultaire.app/features/encrypted-icloud-backup/) uses padded 10 MB records, Argon2id and a device enrollment key for pattern access. Moving to a replacement device requires another route, such as the phrase with the matching account and backup.

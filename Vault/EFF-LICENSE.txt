@@ -1,0 +1,7 @@
+EFF Long Wordlist, Electronic Frontier Foundation (2016)
+https://www.eff.org/dice
+Source https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
+Copyright policy https://www.eff.org/copyright
+Licensed under Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Vault removes the dice codes and retains the original word order.

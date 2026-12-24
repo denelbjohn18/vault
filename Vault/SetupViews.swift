@@ -25,8 +25,7 @@ struct WelcomeView: View {
 }
 
 struct WordsView: View {
-    let session: DemoSession
-    @State private var copied = false
+    let session: VaultSession
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
@@ -41,24 +40,14 @@ struct WordsView: View {
                 .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
                 .background(.white, in: RoundedRectangle(cornerRadius: 16))
                 .accessibilityIdentifier("setup.words")
-            Button(copied ? "Copied" : "Copy all nine words") {
-                UIPasteboard.general.setItems([["public.utf8-plain-text": session.words]],
-                                               options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
-                copied = true
-            }
-            .buttonStyle(VaultActionStyle(light: true))
-            .padding(.top, 16)
-            Button("Generate new words") {
-                copied = false
-                session.regenerate()
-            }
-            .font(.dm(14, .medium)).frame(minHeight: 44)
-            Text("These nine words belong to this practice vault. Save them outside Vault to try recovery.")
-                .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(14)
+            Button("Generate new words", action: session.regenerate)
+                .font(.dm(14, .medium)).frame(minHeight: 44)
+            Text("Write all nine words down in order. Keep them private and separate from your device. You won’t be able to display them again.")
+                .font(.dm(14)).foregroundStyle(Color.secondaryInk).padding(14)
             Spacer(minLength: 20)
-            Text("Demo only. All data resets when you quit the app.")
-                .font(.dm(12)).foregroundStyle(Color.secondaryInk).padding(.bottom, 12)
-            Button("I’ve saved my words", action: session.chooseStorage)
+            Text("If you lose both the pattern and the words, you’ll lose access. These words cannot restore deleted files.")
+                .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(.bottom, 12)
+            Button("I’ve saved my words", action: session.checkWords)
                 .buttonStyle(VaultActionStyle()).accessibilityIdentifier("setup.saved")
         }
         .multilineTextAlignment(.center)
@@ -81,7 +70,7 @@ private struct SetupPrompt: View {
 }
 
 struct StorageView: View {
-    let session: DemoSession
+    let session: VaultSession
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
@@ -92,9 +81,9 @@ struct StorageView: View {
             Illustration(name: session.backupPreview ? "backup-enabled" : "backup").padding(.top, 16)
             Spacer(minLength: 20)
             choice(UIDevice.current.userInterfaceIdiom == .pad ? "Only on this iPad" : "Only on this iPhone", false)
-            choice("Also back up to iCloud", true).padding(.top, 8)
-            Text(session.backupPreview ? "Preview only. Nothing is uploaded to iCloud." :
-                    "Practice only. Nothing is saved after you quit.")
+            choice("Preview iCloud backup", true).padding(.top, 8)
+            Text(session.backupPreview ? "Preview only. Your vault stays on this device. No backup is created." :
+                    "Only on this device. Deleting the app removes your vaults.")
                 .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                 .multilineTextAlignment(.center).padding(.top, 14)
             Spacer(minLength: 24)
@@ -134,30 +123,52 @@ struct UnknownPatternView: View {
 }
 
 struct RecoverView: View {
-    let session: DemoSession
+    let session: VaultSession
+    var confirming = false
     @State private var phrase = ""
+    @FocusState private var editing: Bool
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
-            RoundButton(name: "Back", icon: "caret-left", action: session.lock)
+            RoundButton(name: "Back", icon: "caret-left", action: back)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            PageTitle(text: "recover access.").padding(.vertical, 18)
+            PageTitle(text: confirming ? "check your words." : "recover access.").padding(.vertical, 18)
             Illustration(name: "recovery-words")
-            Text("Paste or type all nine recovery words.")
+            Text("Enter all nine words in order.")
                 .foregroundStyle(Color.secondaryInk).padding(.bottom, 14)
-            TextField("Enter recovery key…", text: $phrase, axis: .vertical)
+            SecureField("Nine recovery words", text: $phrase)
+                .accessibilityIdentifier("words.entry")
                 .font(.dm(16)).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .multilineTextAlignment(.leading).padding(15)
-                .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+                .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
                 .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            Text("Use only practice words from this session. They cannot restore missing files.")
+                .focused($editing)
+                .submitLabel(.done)
+                .onSubmit { editing = false }
+            Text("\(phrase.split(whereSeparator: \.isWhitespace).count) of 9 words")
+                .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(.top, 10)
+            Text(confirming ? "Check your written copy before creating the vault." :
+                    "Only a vault still on this device can be opened. Choosing a new pattern keeps its files.")
                 .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(14)
             Spacer(minLength: 24)
-            Button("Set a new pattern") { session.recover(phrase) }
+            Button(confirming ? "Confirm words" : "Set a new pattern", action: submit)
                 .buttonStyle(VaultActionStyle())
-                .disabled(phrase.split(whereSeparator: \.isWhitespace).count != 9)
-            Button("Return to lock screen", action: session.lock).font(.dm(14, .medium)).frame(minHeight: 44)
+                .accessibilityIdentifier("words.submit")
+                .disabled(!RecoveryWords.validLength(phrase))
+            Button(confirming ? "Review words" : "Return to lock screen", action: back)
+                .font(.dm(14, .medium)).frame(minHeight: 44)
         }
         .multilineTextAlignment(.center)
+    }
+
+    private func back() {
+        if confirming { session.reviewWords() } else { session.lock() }
+    }
+
+    private func submit() {
+        guard RecoveryWords.validLength(phrase) else { return }
+        editing = false
+        if confirming { session.verify(phrase) } else { session.recover(phrase) }
+        phrase = ""
     }
 }
