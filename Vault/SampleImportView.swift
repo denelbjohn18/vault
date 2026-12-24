@@ -141,7 +141,9 @@ struct SampleImportView: View {
             switch step {
             case .add: sources
             case .choose: picker
-            case .review: review
+            case .review:
+                // The sheet can outlive the unlocked session during dismissal.
+                if library.isUnlocked { review }
             case .paused: paused
             case .saved(let total): complete(total)
             }

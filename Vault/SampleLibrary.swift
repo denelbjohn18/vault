@@ -67,7 +67,7 @@ final class SampleLibrary {
     var media: [Int: MediaMetadata] { catalog.media ?? [:] }
     var folders: [String: [Int]] { catalog.folders }
     var favorites: Set<Int> { catalog.favorites }
-    var hideFilenames: Bool { catalog.hideFilenames }
+    var hideFilenames: Bool { catalog.hideFilenames || !isUnlocked }
 
     init(store: OfflineStore, opened: OpenedVault) throws {
         self.store = store

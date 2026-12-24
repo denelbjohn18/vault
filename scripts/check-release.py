@@ -4,6 +4,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 import plistlib
 import subprocess
+from tempfile import TemporaryDirectory
+
+
+BUNDLE_ID = "com.denelbjohn18.Vault"
 
 
 def require(condition, message):
@@ -16,25 +20,38 @@ def plist(path):
         return plistlib.load(file)
 
 
-def check_development_signature(app, bundle_id):
-    # Print no personal team, device or certificate identifiers.
-    subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
-    signed = plistlib.loads(subprocess.check_output(
-        ["codesign", "--display", "--xml", "--entitlements", "-", app], stderr=subprocess.DEVNULL))
+def check_development_identity(signed, profile, signer):
     require(set(signed) == {"application-identifier", "com.apple.developer.team-identifier", "get-task-allow"},
             "review the development app's signed entitlements")
     team = signed["com.apple.developer.team-identifier"]
-    require(signed["application-identifier"] == f"{team}.{bundle_id}" and signed["get-task-allow"] is True,
+    require(signed["application-identifier"] == f"{team}.{BUNDLE_ID}" and signed["get-task-allow"] is True,
             "unexpected development app identity or debug entitlement")
-    profile = plistlib.loads(subprocess.check_output(
-        ["security", "cms", "-D", "-i", app / "embedded.mobileprovision"]))
     require(team in profile["TeamIdentifier"] and
             profile["Entitlements"]["application-identifier"] == signed["application-identifier"] and
             profile["Entitlements"].get("get-task-allow") is True,
             "embedded profile does not match the development app")
     require(profile["ExpirationDate"].replace(tzinfo=timezone.utc) > datetime.now(timezone.utc),
             "expired development profile")
-    print("Local development signature, app identity, profile and entitlements verified. Not a distribution signature.")
+    require(signer and signer in profile.get("DeveloperCertificates", []),
+            "signing certificate is absent from the development profile")
+
+
+def check_development_signature(app):
+    # Do not log personal identifiers or leave certificates in the checkout.
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
+    with TemporaryDirectory() as directory:
+        prefix = Path(directory) / "cert"
+        signed = plistlib.loads(subprocess.check_output(
+            ["codesign", "--display", "--xml", "--entitlements", "-", f"--extract-certificates={prefix}", app],
+            stderr=subprocess.DEVNULL))
+        leaf = Path(directory) / "cert0"
+        require(leaf.is_file(), "missing development signing certificate")
+        signer = leaf.read_bytes()
+    profile = plistlib.loads(subprocess.check_output(
+        ["security", "cms", "-D", "-i", app / "embedded.mobileprovision"]))
+    check_development_identity(signed, profile, signer)
+    print("Development signature, Vault ID, signer membership, expiry and entitlements passed. "
+          "Distribution approval and publisher identity require separate review.")
 
 
 def check(archive, development_signed=False):
@@ -42,6 +59,7 @@ def check(archive, development_signed=False):
     app = archive / "Products/Applications/Vault.app"
     require(app.is_dir(), "expected a Vault .xcarchive")
     info = plist(app / "Info.plist")
+    require(info.get("CFBundleIdentifier") == BUNDLE_ID, "unexpected Vault bundle identifier")
     require(info.get("CFBundleSupportedPlatforms") == ["iPhoneOS"], "expected an iOS device build")
     for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription"):
         require(info.get(key, "").strip(), f"missing {key}")
@@ -92,7 +110,7 @@ def check(archive, development_signed=False):
                    b"VAULT_UPGRADE_REHEARSAL", b"VAULT_IDLE_REHEARSAL", b"VaultTestOutbound", b"VaultTestSound"):
         require(marker not in strings, "test controls in app executable")
     if development_signed:
-        check_development_signature(app, info["CFBundleIdentifier"])
+        check_development_signature(app)
     print("Offline bundle checks passed. Runtime traffic and independent review are separate checks.")
 
 

@@ -4,16 +4,33 @@ Working checklist for the publisher. Independent legal review is pending.
 
 ## Publisher decisions
 
-- The plan is to publish as an individual developer in India. The proposed governing law is Indian law and the preferred courts are in Mumbai. Review these choices for each market before including a jurisdiction clause.
-- **vault@denelbjohn.in** received a test message. Forwarding currently supports incoming mail only. Check the visible sender before replying, set a support retention period, and assign responsibility for requests.
-- The app includes the [privacy and deletion draft](privacy.md) on the welcome screen and in Settings. Each release archive must contain the same text as this repository. The draft still needs the legal name, effective date and final review.
+- The publisher is an independent developer in India. Use the name in the current [privacy notice](privacy.md) and [terms](terms.md). The intended audience is adults aged 18 and over worldwide. The product is free with no subscriptions or paid features. The app does not collect dates of birth or verify ages.
+- Indian law and Mumbai courts are the proposed choices. Review these for each intended market. The policies take effect on first sharing. Enter the actual date then and specify how to communicate future changes.
+- The publisher personally handles requests and complaints through **vault@denelbjohn.in**. A test message arrived. Acknowledge receipt within seven calendar days and track resolution separately. Forwarding is inbound only. Verify the public reply identity without disclosing the developer’s personal address. The retention decision for support correspondence is 90 days after resolution.
+- The app bundles the same privacy notice for the welcome screen and Settings. Rebuild after every change and compare the bundled text with the approved copy.
+
+## App privacy answers to verify
+
+The working answer is **Data Not Collected**, subject to review of the exact distribution build. [Apple’s App Privacy guidance](https://developer.apple.com/app-store/app-privacy-details/) focuses on data the developer or a partner can access off device. The [privacy manifest](../../Vault/PrivacyInfo.xcprivacy) and [package check](../../scripts/check-release.py) are supporting evidence. Neither establishes runtime behavior.
+
+| Area | Current behavior | What to verify |
+| --- | --- | --- |
+| Photos, video, sound and files | The system picker supplies selected items. Camera and optional microphone capture stay local. Original metadata can survive import. | Confirm the purpose strings and that microphone access is requested only for a recording with sound. Check the signed app with downloaded fixtures. |
+| Patterns, recovery and preferences | An installation value stays in the device-only Keychain. Recovery copy is local and expires after one minute. Preferences and retry delays stay local. | Test the clipboard across lock, regeneration and expiry. Review user defaults and user-selected folder timestamps against the [required API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons?language=objc), currently CA92.1 and 3B52.1 respectively. |
+| Files destinations | An encrypted backup or plaintext export goes where the user chooses. A provider can synchronize it. | Verify local destinations, cancellation and interrupted cleanup. Document any new service receiving files or metadata. |
+| Tracking and diagnostics | No ads, developer analytics, tracking domains or crash-reporting SDK are present. Device diagnostics depend on system settings. | Repeat dependency, entitlement and traffic checks after any SDK or networking change. |
+| Support | A person can email the published address separately. Vault has no in-app submission flow. The mailbox receives the sender address and message. | Verify handling by the forwarding service and mailbox. Revisit email address, support content and diagnostics disclosures before adding any in-app contact form or automated logs. |
+
+### Support correspondence
+
+Keep requests out of public issues. Never request unlock patterns, recovery words, backups, private media or complete device logs. For a deletion request, distinguish correspondence held by the publisher from vaults and exports held by the user. The publisher cannot remotely erase those files. Track resolution dates, review the inbox, sent mail, attachments and deleted items, and verify the 90-day deletion process with a synthetic case. Check provider retention and any exceptions with the reviewer before making a public commitment. Vault itself cannot enforce mailbox deletion.
 
 ## Before release
 
 - [ ] Confirm who owns the code, designs, samples and name. Check for conflicting app names and trademarks in intended markets. Obtain necessary permissions from contributors and review [third-party notices](notices.md).
 - [x] Apply [Apache 2.0](../../LICENSE) to the original code, document [reserved branding](../../BRANDING.md) and identify third-party licenses.
-- [ ] Confirm the legal name, distribution countries, intended ages and effective date. Review [privacy and deletion](privacy.md) and [preview terms](terms.md) for applicable privacy and consumer laws. Check how these disclosures interact with [Apple’s standard or custom license agreement](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement/).
+- [ ] Approve the final publisher information, territories, audience and effective date. Review [privacy and deletion](privacy.md) and [preview terms](terms.md) for applicable privacy and consumer laws. Check how these disclosures interact with [Apple’s standard or custom license agreement](https://developer.apple.com/help/app-store-connect/manage-app-information/provide-a-custom-license-agreement/).
 - [ ] Publish the approved privacy policy at a stable public URL. Link it inside the app and in App Store Connect. Check [Apple’s privacy rules](https://developer.apple.com/app-store/review/guidelines/#privacy).
-- [ ] For [App Privacy](https://developer.apple.com/app-store/app-privacy-details/), the current candidate is **Data Not Collected**. Confirm using the signed release build, its dependencies, support flow, diagnostic handling and actual network traffic. Revisit upon any change. Review mail sent voluntarily outside the app separately from in-app collection. Check the [privacy manifest](../../Vault/PrivacyInfo.xcprivacy) and [required API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons?language=objc). The current entries cover timestamps on user-selected content during folder import (3B52.1) and the app’s own preferences (CA92.1).
+- [ ] Match the answers above to the actual distribution build. Confirm the support reply and deletion workflow. Record the release commit and date of review.
 - [ ] Complete [Apple’s encryption export assessment](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/) before distribution. Document the use of CryptoKit and CommonCrypto to protect local files and portable backups. Confirm classification, territories and any documentation required before declaring an exemption.
 - [ ] Show recovery and loss warnings before setup and export. Test deletion, device loss, interrupted restore and upgrades. Arrange an independent security review before recommending personal media. See [release testing](../release.md).

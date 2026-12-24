@@ -19,6 +19,32 @@ The check uses the [same archive reader](../../Vault/BackupFile.swift) as restor
 - When iOS reports [scene capture](https://developer.apple.com/documentation/swiftui/environmentvalues/isscenecaptured), Vault hides the main interface and ends the session. Verify actual capture and mirroring behavior on hardware. This feature cannot block screenshots or recall previously captured content.
 - **Settings → Offline guide** explains patterns, recovery, moving devices, using a backup, camera drafts and export. An exported original is unencrypted. It can retain metadata. The [draft privacy notice](../legal/privacy.md) is bundled for offline reading before setup and in Settings.
 
+## Follow-up review of `c69923a`
+
+A separate automated reviewer compared this commit with `75d9f53`. This review covered the changed code, disclosure accuracy and local package checks. It found three low-severity issues. Independent human sign-off remains open. Locations below refer to the reviewed commit.
+
+| Severity | Location (file:line) | Finding |
+| --- | --- | --- |
+| Low | `Vault/PatternView.swift:38–45` | A late gesture could extend a stale pattern before the timer ran. Taps and drags now check the prior deadline before applying the edit. |
+| Low | `Vault/SampleImportView.swift:144`, `Vault/SampleLibrary.swift:70` | Clearing a catalog during dismissal could restore visible filenames. The review stops rendering when locked and a stale library reference hides names. No frame showing a leaked name was observed. |
+| Low | `scripts/check-release.py:19–37` | Internal profile consistency alone did not check the intended bundle ID or allowed signer. The verifier now checks the Vault ID and compares the signing certificate with the profile’s certificate list. |
+
+### Follow-up checks
+
+- On the iPad mini simulator running iPadOS 27.2, all 86 hosted tests passed. The new [boundary test](../../VaultTests/PatternTests.swift) covers an edit one second before expiry, a retrace at expiry and a drag after expiry. The [session tests](../../VaultTests/VaultSessionTests.swift) retain the library after locking and check the hidden-name fallback for both prior settings. Restoring into a new session preserves the saved preference. Three UI tests also passed, covering the real one-minute deadline and re-entry, dismissing an import on backgrounding, and access to the notice before and after setup.
+- Four offline [identity policy tests](../../scripts/test_release.py) covered an allowed signer, an internally consistent but unrelated application, an unlisted signer and an expired profile. A development-signed Release archive passed using the local profile. On disposable copies the bundle checks rejected an unrelated app ID, altered or missing notice and a changed tracking declaration.
+- Each local archive was checked against the exact draft at build time. Editing the notice after compilation caused the working-tree comparison to fail as expected. Rebuild after the legal text is finalized. Development signing does not establish who may publish the app.
+
+### Interrupted transfer cleanup
+
+After the Files test on a disposable iPhone simulator at `c69923a`, the test placed synthetic movie, image and backup markers in a fresh subdirectory of `tmp/VaultTransfers` and a control file alongside that directory. Terminating the app left the three markers present. On relaunch, Vault removed the transfer folder. The control file and all 12 files in the isolated practice stores were byte-for-byte unchanged. This tests cleanup of abandoned files. It does not demonstrate recovery of an interrupted recording or permanent erasure.
+
+### Simulator network observations
+
+During automated iPhone 16e tests on iOS 26.5 at `c69923a`, the host sampled open file descriptor types for the Vault executable in the disposable simulator. The tests canceled a plaintext export, opened the privacy notice, saved an encrypted backup to On My iPhone, tested it, and restored it into a fresh test vault. Both originals appeared. No IPv4 or IPv6 sockets were visible in 283 successful samples across five Vault processes over 210 seconds. One read was unavailable. No addresses or packet contents were retained.
+
+These observations cover a simulator test build only. Sampling can miss short-lived connections and activity delegated to an OS process or provider. The longest gap, including relaunches, was about 7.3 seconds. A signed-device traffic check is still required before distribution.
+
 ## Internal review of `75d9f53`
 
 These locations refer to the reviewed commit. The follow-up changes are covered by the checks below. Independent review remains open.
@@ -74,7 +100,7 @@ xcodebuild -project Vault.xcodeproj -scheme Vault -configuration Release \
 python3 scripts/check-release.py "$work/Vault.xcarchive"
 ```
 
-[The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, required API reasons, bundled notice, fixture bytes, direct framework links and test artifacts. For an existing Apple Development archive, run `python3 scripts/check-release.py --development-signed /path/to/Vault.xcarchive` to check the local signature, embedded profile, expiry, identity and signed entitlements. This mode expects development debugging access. It cannot validate a distribution build, runtime traffic or compliance. Remove the temporary build products when finished.
+[The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, required API reasons, bundled notice, fixture bytes, direct framework links and test artifacts. For an existing Apple Development archive, run `python3 scripts/check-release.py --development-signed /path/to/Vault.xcarchive` to check the local signature, Vault bundle ID, embedded profile, signer membership, expiry and signed entitlements. Run `python3 -B scripts/test_release.py` to exercise the identity policy with synthetic inputs. This check expects development debugging access. The publishing team, distribution signature, runtime traffic and compliance need separate verification. Remove the temporary build products when finished.
 
 ## Before family distribution
 
@@ -83,5 +109,5 @@ python3 scripts/check-release.py "$work/Vault.xcarchive"
 | iPhone | Test actual recording with and without sound, denial of microphone access, focus, orientation, retake, interruption and cleanup. Listen to a restored Live Photo. Verify blocking during screen recording and mirroring, app-switcher cover, VoiceOver, large text and supported OS versions. |
 | Recovery | On two physical devices restore via Files in both directions, including a large video. Check every original, folder, pairing and favorite. Exercise low storage, a signed in-place upgrade and interrupted transfers. Test a physical iPad before offering iPad support. |
 | Independent review | Give an independent reviewer the candidate commit and the [storage](streaming-storage.md), [media](media-imports.md) and [backup](portable-backups.md) documentation. Review credential handling, session invalidation, temporary files, authenticated restore, rollback behavior and signed entitlements. Record the reviewer, build, findings, resolutions and retests. No independent sign-off is claimed. |
-| Disclosures | The offline privacy and terms drafts cover media, permissions, service providers and temporary files. The privacy mailbox received a test message. Confirm the publisher’s legal name, effective date, support retention and reply process. Confirm signed runtime behavior and complete the publisher review before distribution. |
+| Disclosures | The offline privacy and terms drafts cover media, permissions, service providers and temporary files. The privacy mailbox received a test message. Reconcile the [publisher decisions](../legal/release-checklist.md) with the final text, first sharing date and the actual support reply and deletion process. Confirm signed runtime behavior and complete the publisher review before distribution. |
 | Distribution | Free Xcode testing stays local. Choose a signing and distribution route separately. [Apple’s account overview](https://developer.apple.com/help/account/basics/about-your-developer-account) describes personal testing, provisioning and distribution. Never uninstall an existing vault as an upgrade step. |

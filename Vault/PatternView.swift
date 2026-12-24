@@ -32,28 +32,31 @@ enum PatternRule {
 
 struct PatternDraft {
     private(set) var dots: [Int] = []
-    private(set) var lastChange: ContinuousClock.Instant?
+    private(set) var deadline: ContinuousClock.Instant?
     var ready: Bool { dots.count >= 6 }
 
-    mutating func select(_ dot: Int) {
+    mutating func select(_ dot: Int, timeout: Duration? = nil, now: ContinuousClock.Instant = .now) {
         guard (0..<25).contains(dot) else { return }
+        // A gesture can reach the main actor before the scheduled expiry task.
+        if let deadline, now >= deadline { dots.removeAll() }
         if dots.count > 1, dot == dots[dots.count - 2] {
             dots.removeLast()
         } else if !dots.contains(dot) {
             dots.append(dot)
         } else { return }
-        lastChange = .now
+        deadline = timeout.map { now.advanced(by: $0) }
     }
 
-    mutating func select(at point: CGPoint, side: CGFloat) {
+    mutating func select(at point: CGPoint, side: CGFloat, timeout: Duration? = nil,
+                         now: ContinuousClock.Instant = .now) {
         guard point.x >= 0, point.y >= 0, point.x < side, point.y < side else { return }
         let step = side / 5
-        select(Int(point.y / step) * 5 + Int(point.x / step))
+        select(Int(point.y / step) * 5 + Int(point.x / step), timeout: timeout, now: now)
     }
 
     mutating func confirm(_ expected: [Int]) -> Bool {
         guard ready, dots == expected else {
-            dots.removeAll()
+            self = PatternDraft()
             return false
         }
         return true
@@ -89,9 +92,9 @@ struct PatternView: View {
     var create: (() -> Void)?
     var idleLimit: VaultSession.IdleLimit = .two
 
-    private var unlockDeadline: ContinuousClock.Instant? {
+    private var unlockTimeout: Duration? {
         guard case .unlock = mode else { return nil }
-        return draft.lastChange?.advanced(by: idleLimit.duration)
+        return idleLimit.duration
     }
 
     @Environment(\.scenePhase) private var phase
@@ -172,10 +175,10 @@ struct PatternView: View {
         .foregroundStyle(Color.ink)
         .background(Color.setupCanvas.ignoresSafeArea())
         // The session is already locked here, so expire the view's outstanding input separately.
-        .task(id: unlockDeadline) {
-            guard let deadline = unlockDeadline else { return }
+        .task(id: draft.deadline) {
+            guard let deadline = draft.deadline else { return }
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
-            if !Task.isCancelled, unlockDeadline == deadline { draft = PatternDraft() }
+            if !Task.isCancelled, draft.deadline == deadline { draft = PatternDraft() }
         }
         .onChange(of: phase) { _, next in
             if next != .active {
@@ -228,7 +231,7 @@ struct PatternView: View {
                         let index = row * 5 + column
                         let selected = !hideTrail && draft.dots.contains(index)
                         Button {
-                            draft.select(index)
+                            draft.select(index, timeout: unlockTimeout)
                         } label: {
                             Circle()
                                 .fill(selected ? Color(white: 0.094) : Color(red: 0.651, green: 0.651, blue: 0.682))
@@ -258,14 +261,14 @@ struct PatternView: View {
         }
         .contentShape(Rectangle())
         .highPriorityGesture(DragGesture(minimumDistance: 0).onChanged {
-            draft.select(at: $0.location, side: side)
+            draft.select(at: $0.location, side: side, timeout: unlockTimeout)
         })
     }
 
     @ViewBuilder private var actions: some View {
         Button(mode.action) {
             guard eligible else { return }
-            if let deadline = unlockDeadline, ContinuousClock.now >= deadline {
+            if let deadline = draft.deadline, ContinuousClock.now >= deadline {
                 draft = PatternDraft()
                 return
             }

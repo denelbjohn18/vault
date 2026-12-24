@@ -59,6 +59,8 @@ struct VaultSessionTests {
         #expect(changed)
         session.lock()
         #expect(library.lengths.isEmpty && library.samples.isEmpty)
+        // Dismissing import views may still hold a reference after the catalog is cleared.
+        #expect(!library.isUnlocked && library.hideFilenames)
 
         let reopened = launch()
         #expect(reopened.hideTrail)
@@ -123,6 +125,7 @@ struct VaultSessionTests {
         #expect(session.preparedFile == nil)
         session.lock()
         #expect(!source.isUnlocked && source.samples.isEmpty)
+        #expect(source.hideFilenames)
 
         let fresh = destination.launch()
         fresh.showRestore()
@@ -143,6 +146,7 @@ struct VaultSessionTests {
         await fresh.operation?.value
         guard case .library(let restored, false) = fresh.route else { throw UnexpectedRoute() }
         #expect(restored.samples == [10, 11] && fresh.selectedFile == nil)
+        #expect(!restored.hideFilenames)
         let url = try #require(Bundle.main.url(forResource: "fixture-10", withExtension: "png"))
         #expect(try await restored.original(10) == Data(contentsOf: url))
         fresh.lock()

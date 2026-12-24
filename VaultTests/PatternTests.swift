@@ -17,6 +17,31 @@ struct PatternTests {
         #expect(draft.dots.last == 14)
     }
 
+    @Test func editAtOrAfterExpiryStartsOverEvenIfTheTimerHasNotRun() {
+        let start = ContinuousClock.now
+        let timeout = VaultSession.IdleLimit.one.duration
+        let deadline = start.advanced(by: timeout)
+        var draft = PatternDraft()
+        for dot in [0, 1, 2, 3, 4, 9] { draft.select(dot, timeout: timeout, now: start) }
+        #expect(draft.ready)
+        #expect(draft.deadline == deadline)
+
+        var before = draft
+        before.select(14, timeout: timeout, now: deadline.advanced(by: .seconds(-1)))
+        #expect(before.dots == [0, 1, 2, 3, 4, 9, 14])
+        #expect(before.deadline == deadline.advanced(by: .seconds(59)))
+
+        var drag = draft
+        drag.select(at: .zero, side: 320, timeout: timeout, now: deadline.advanced(by: .seconds(1)))
+        #expect(drag.dots == [0])
+        #expect(!drag.ready)
+
+        draft.select(4, timeout: timeout, now: deadline)
+        #expect(draft.dots == [4])
+        #expect(draft.deadline == deadline.advanced(by: timeout))
+        #expect(!draft.ready)
+    }
+
     @Test func relaxedAllowsJumpsButBothModesRequireTurns() {
         let jumps = [0, 4, 8, 12, 16, 20]
         #expect(PatternRule.relaxed.accepts(jumps))
