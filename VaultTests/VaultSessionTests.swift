@@ -54,6 +54,7 @@ struct VaultSessionTests {
         let changed = await library.change {
             $0.favorites.insert(10)
             $0.hideFilenames = true
+            $0.hideCovers = true
         }
         #expect(changed)
         session.lock()
@@ -74,6 +75,7 @@ struct VaultSessionTests {
         guard case .library(let restored, false) = reopened.route else { throw UnexpectedRoute() }
         #expect(restored.folders["Trip"] == [10, 11])
         #expect(restored.favorites == [10] && restored.hideFilenames)
+        #expect(restored.catalog.hideCovers == true)
         let review = ExportSession()
         review.review([10], originals: [10: try await restored.original(10)]) { restored.isUnlocked }
         let file = try #require(review.files.first)
@@ -149,6 +151,54 @@ struct VaultSessionTests {
         await relaunch.operation?.value
         guard case .library(let current, false) = relaunch.route else { throw UnexpectedRoute() }
         #expect(current.samples == [10, 11])
+    }
+
+    @Test func rehearsalPreservesOpenVaultAndDropsTemporaryCopy() async throws {
+        let install = BackupRestoreTests.Installation()
+        defer { install.cleanup(); cleanup() }
+        let session = VaultSession(store: install.launch(), defaults: defaults)
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        let words = session.words
+        session.checkWords()
+        session.verify(words)
+        session.finish()
+        await session.operation?.value
+        guard case .library(let library, _) = session.route else { throw UnexpectedRoute() }
+        try await library.add([10, 11], to: nil)
+        let backup = try await library.makeBackup(words: words)
+        try #require(await library.change { $0.favorites = [11] })
+        let before = try install.files()
+        let original = try Data(contentsOf: backup.url)
+        session.showBackup()
+        let request = try #require(session.startImport())
+        session.finishImport(request, result: .success([backup.url]))
+        await session.operation?.value
+        let copy = try #require(session.selectedFile?.url)
+        session.verifyBackup(words: words)
+        #expect(session.operation == nil)
+        session.rehearseBackup(words: "one two three four five six seven eight nine")
+        await session.operation?.value
+        #expect(session.notice != nil && session.selectedFile != nil)
+        session.notice = nil
+        session.rehearseBackup(words: words)
+        await session.operation?.value
+        #expect(session.notice?.contains("test passed") == true)
+        #expect(session.selectedFile == nil && !FileManager.default.fileExists(atPath: copy.path))
+        #expect(try install.files() == before)
+        #expect(try Data(contentsOf: backup.url) == original)
+        #expect(library.isUnlocked && library.favorites == [11])
+        let retry = try #require(session.startImport())
+        session.finishImport(retry, result: .success([backup.url]))
+        await session.operation?.value
+        session.rehearseBackup(words: words)
+        let pending = session.operation
+        session.lock()
+        await pending?.value
+        #expect(session.notice == nil && session.selectedFile == nil)
+        #expect(!library.isUnlocked && library.favorites.isEmpty)
+        #expect(try install.files() == before)
     }
 
     @Test func backingOutOfRestoreOnFirstLaunchReturnsToWelcome() async throws {
@@ -243,6 +293,54 @@ struct VaultSessionTests {
                 #expect(current?.hasStrings != true)
             }
         }
+    }
+
+    @Test func activityRenewsIdleDeadlineAndExpiredSessionClearsSecrets() throws {
+        defer { cleanup() }
+        let session = launch()
+        #expect(session.idleLimit == .two && session.idleDeadline == nil)
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        session.idleLimit = .one
+        #expect(launch().idleLimit == .one)
+        let now = ContinuousClock.now
+        session.activity(at: now)
+        #expect(session.idleDeadline == now.advanced(by: .seconds(60)))
+        session.activity(at: now.advanced(by: .seconds(30)))
+        let renewed = try #require(session.idleDeadline)
+        #expect(renewed == now.advanced(by: .seconds(90)))
+        #expect(!session.words.isEmpty)
+        session.activity(at: renewed)
+        guard case .unlock = session.route else { throw UnexpectedRoute() }
+        #expect(session.idleDeadline == nil && session.words.isEmpty && session.pendingPattern.isEmpty)
+        session.recordingChanged(true)
+        #expect(session.idleDeadline == nil)
+    }
+
+    @Test func recordingPausesIdleLockButCannotPreventExplicitLock() async throws {
+        defer { cleanup() }
+        let session = launch()
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        session.checkWords()
+        session.verify(session.words)
+        session.finish()
+        await session.operation?.value
+        guard case .library(let library, _) = session.route else { throw UnexpectedRoute() }
+        session.recordingChanged(true)
+        #expect(session.idleDeadline == nil)
+        session.recordingChanged(false)
+        #expect(session.idleDeadline != nil)
+        session.recordingChanged(true)
+        session.lock()
+        session.recordingChanged(false)
+        #expect(!library.isUnlocked && session.idleDeadline == nil)
+        session.unlock(first)
+        await session.operation?.value
+        #expect(session.idleDeadline != nil)
+        session.lock()
     }
 
     @Test func delaySurvivesReopeningAndExpires() {

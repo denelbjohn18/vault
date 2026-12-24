@@ -310,7 +310,7 @@ struct LibraryView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
-                            if let first = files.first {
+                            if library.catalog.hideCovers != true, let first = files.first {
                                 MediaPreview(library: library, id: first, mode: .fill).id(first)
                             } else {
                                 Image("scene-file-search").resizable().scaledToFit()
@@ -476,9 +476,6 @@ private struct ItemViewer: View {
                     }
                 }
                 .accessibilityHint(saved ? "Remove from Favorites" : "Add to Favorites")
-                if library.media[item] == nil {
-                    tool("sliders-horizontal", "Edit") { notice = "Editing is unavailable in this preview." }
-                }
                 tool("export", "Share") { export(item) }
                     .accessibilityIdentifier("export.viewer")
                     .accessibilityHint("Review the original before exporting to Files")

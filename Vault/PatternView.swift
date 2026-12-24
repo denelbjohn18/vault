@@ -85,7 +85,6 @@ struct PatternView: View {
     let submit: ([Int]) -> Void
     let recover: () -> Void
     var create: (() -> Void)?
-    var openInvitation: (() -> Void)?
 
     @Environment(\.scenePhase) private var phase
     @State private var draft = PatternDraft()
@@ -262,13 +261,9 @@ struct PatternView: View {
         .disabled(!eligible)
 
         if case .unlock = mode {
-            HStack(spacing: 8) {
-                if let create { link("Create a vault", action: create) }
-                if let openInvitation { link("Open invitation", action: openInvitation) }
-            }
-            .font(.dm(15, .medium))
+            if let create { link("Create a vault", action: create).font(.dm(15, .medium)) }
         } else {
-            Text("Sample files only. Use a new pattern.")
+            Text("Use a unique pattern and keep your originals.")
                 .font(.dm(12))
                 .foregroundStyle(Color.secondaryInk)
                 .frame(minHeight: 18)

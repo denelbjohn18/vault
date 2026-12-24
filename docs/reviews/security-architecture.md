@@ -1,5 +1,21 @@
 # Security architecture review • Local storage and recovery
 
+> **Current offline build** · Start with the [release validation record](offline-release.md). The early assessments below predate the optional one-minute clipboard copy, media import, camera, streaming backups, restore rehearsal and idle lock. They are historical evidence. Independent sign-off remains open.
+
+## Candidate review handoff
+
+Record the exact commit, bundle identity, signing configuration and supported OS versions. Use disposable vaults and a separate review device. Record expected behavior, observed behavior, severity, fix and retest for each finding. Keep device identifiers, raw test logs, recovery material and media outside the public repository.
+
+| Review boundary | Where to look | Evidence to require |
+| --- | --- | --- |
+| Session and access | [VaultSession](../../Vault/VaultSession.swift), [VaultApp](../../Vault/VaultApp.swift), [OfflineStore](../../Vault/OfflineStore.swift) | Lock, loss of protected data, capture and inactivity end access across sheets and pending callbacks. Confirm recovery-word copy expires, regeneration clears stale copies and unrelated clipboard content is preserved. |
+| Temporary files and playback | [MediaSource](../../Vault/MediaSource.swift), [MovieCamera](../../Vault/MovieCamera.swift), [MediaViewer](../../Vault/MediaViewer.swift), [OriginalExport](../../Vault/OriginalExport.swift) | Inspect file protection and backup exclusion on hardware. Check camera interruption, cancellation, app switcher, playback termination and cleanup after a process exit. Explicit export copies can outlive the app. |
+| Durable data | [StorageFiles](../../Vault/StorageFiles.swift), [StreamResource](../../Vault/StreamResource.swift), [VaultCrypto](../../Vault/VaultCrypto.swift) | Confirm stored keys, version compatibility, publishing and reconciliation meet the intended storage policy. Compare every original before and after a signed upgrade. |
+| Backup, restore and rehearsal | [BackupFile](../../Vault/BackupFile.swift), [StreamingBackup](../../Vault/StreamingBackup.swift), [BackupRestoreTests](../../VaultTests/BackupRestoreTests.swift) | Check both supported formats, wrong words, disk pressure, interrupted installation and conflicts. A rehearsal must leave the entire live store and backup unchanged. A real restore must preserve other vaults. |
+| Build and distribution | [Release checks](offline-release.md), [publisher checklist](../legal/release-checklist.md) | Match signed entitlements, privacy manifest, permission prompts and actual device behavior to current disclosures. Inspect logs and network activity separately from the static bundle checks. |
+
+## Historical baseline
+
 **Decision — keep personal media disabled.** The first [offline test](../build-plan.md) is to save one synthetic PNG, force quit the app, recover with the words, set a new pattern and export the original bytes offline. A successful round trip demonstrates local recovery only. The words cannot recreate missing files.
 
 This is a design review of the [Phase 1](../phase-1.md) Swift baseline and the proposed bounded store. Source line numbers refer to Phase 1 before replacement of `DemoSession.swift` (Git blob `9545e842`). The [design audit](phase-1-design-audit.md) and [browser demo review](vault-demo-flow-review.md) describe interactions. This review did not test a finished storage implementation, run on hardware or provide independent signoff. All gates below remain open.

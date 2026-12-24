@@ -39,9 +39,12 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 | I want to… | Choose | What I get |
 | --- | --- | --- |
 | Keep a whole vault safe | **Settings → Backup & restore → Save encrypted file** | A locked `.vaultbackup` file with the photos, folders and favorites. Enter the nine words when asked. |
+| Check a saved backup | **Settings → Backup & restore → Test a backup** | Vault checks every file and compares a temporary restore of one file. Your open vault and backup stay unchanged. |
 | Use one picture in another app | **Share → Export to Files** | An **unencrypted** copy. A Live Photo produces a still and a video. Anyone with access to those files can open them. |
 
 Choose **On My iPhone** or **On My iPad** to keep a copy local. A folder in Files may sync through its provider. If your only backup is on your phone, losing the phone can mean losing both copies.
+
+**Need help offline?** Open **Settings → Offline guide**. In **Privacy & locking**, choose 1, 2 or 5 minutes of inactivity before Vault locks. The default is 2 minutes. Switching apps locks Vault immediately.
 
 **Forgot your pattern?** Tap **Recover** and use the nine words to set a new pattern for a vault still on the device.
 

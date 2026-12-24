@@ -52,13 +52,13 @@ struct WordsView: View {
                         .font(.dm(14, .medium)).frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("setup.copy")
-                .accessibilityHint("Copies all nine words on this device for one minute.")
+                .accessibilityHint("Copies the nine words on this device for up to one minute.")
                 .task(id: copied) {
                     guard copied != nil else { return }
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     copied = nil
                 }
-                Text("On this device for 1 minute. Paste only into a trusted app.")
+                Text("On this device for up to 1 minute. Paste only into a trusted app.")
                     .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     .multilineTextAlignment(.leading)
             }

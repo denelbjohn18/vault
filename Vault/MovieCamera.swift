@@ -168,6 +168,7 @@ private struct Viewfinder: UIViewRepresentable {
 }
 
 struct MovieCamera: View {
+    @Environment(VaultSession.self) private var session
     let sound: Bool
     let receive: @MainActor (Result<CameraRecording?, Error>) -> Void
     private enum Phase: Equatable { case preparing, ready, starting, recording(Date), stopping, closed }
@@ -250,7 +251,12 @@ struct MovieCamera: View {
                 if !Task.isCancelled { finish(.failure(error)) }
             }
         }
+        .onChange(of: phase) { _, state in
+            if case .recording = state { session.recordingChanged(true) }
+            else { session.recordingChanged(false) }
+        }
         .onDisappear {
+            session.recordingChanged(false)
             phase = .closed
             Task { await recorder.close() }
         }

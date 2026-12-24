@@ -9,6 +9,7 @@ struct LibraryCatalog: Codable, Equatable {
     var favorites: Set<Int> = []
     var folders: [String: [Int]] = [:]
     var hideFilenames = false
+    var hideCovers: Bool?  // Older catalogs show folder covers.
     var backupPreview = false
     var media: [Int: MediaMetadata]?  // Absent from existing sample catalogs.
 

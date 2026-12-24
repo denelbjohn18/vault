@@ -272,6 +272,16 @@ final class VaultUITests: XCTestCase {
         }
         save.tap()
         tap("OK")
+        tap("backup.test")
+        chooseArchive(prefix: "Vault-", location: "On My iPhone")
+        expectText("test a backup.")
+        tap("backup.runTest")
+        let passed = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Backup test passed.'")).firstMatch
+        XCTAssertTrue(passed.waitForExistence(timeout: 30))
+        tap("OK")
+        expectText("back up this vault.")
+        tap("Back")
+        expectText("your files.")
         app.terminate()
         restoreLocalArchive(prefix: "Vault-", location: "On My iPhone")
     }
@@ -314,6 +324,15 @@ final class VaultUITests: XCTestCase {
         app.launch()
         tap("welcome.restore")
         tap("backup.files")
+        chooseArchive(prefix: prefix, location: location)
+        tap("backup.verify")
+        let replacement = Array(pattern.reversed())
+        enter(replacement, submit: "Continue")
+        enter(replacement, submit: "Confirm pattern")
+        expectText("your files.")
+    }
+
+    private func chooseArchive(prefix: String, location: String) {
         let file = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
         let browse = app.buttons["Browse"].firstMatch
@@ -329,13 +348,74 @@ final class VaultUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 12))
         entry.tap()
         entry.typeText(recoveryWords)
-        tap("backup.verify")
-        let replacement = Array(pattern.reversed())
-        enter(replacement, submit: "Continue")
-        enter(replacement, submit: "Confirm pattern")
+    }
+    #endif
+
+    #if VAULT_UPGRADE_REHEARSAL && targetEnvironment(simulator)
+    // The previous app ran testImportLockUnlockAndRelaunch with this isolated test ID.
+    func testOpenUpgradedVault() {
+        continueAfterFailure = false
+        app.launchEnvironment["VAULT_UI_TEST_ID"] = "A867B879-550E-46FF-935A-1292ABA66FB1"
+        app.launch()
+        expectText("unlock.")
+        enter(Array(pattern.reversed()), submit: "Unlock")
+        expectText("your files.")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Through the arch"].exists)
+        tap("Favorites")
+        XCTAssertFalse(app.buttons["Poppy field"].exists)
+        tap("Through the arch")
+        tap("export.viewer")
+        expectText("review export.")
+        expectText("Sample-11.png")
+        tap("export.cancel")
+        tap("Back")
+        tap("Lock now")
+        expectText("unlock.")
+    }
+    #endif
+
+    #if VAULT_IDLE_REHEARSAL && targetEnvironment(simulator)
+    // Use the real one-minute setting and an open sheet. No shortened timeout in the app.
+    func testIdleLockFromGuide() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tap("Settings")
+        tap("Privacy & locking")
+        tap("privacy.idle")
+        tap("1 minute")
+        tap("Done")
+        tap("Offline guide")
+        expectText("offline guide.")
+        let locked = app.staticTexts["unlock."]
+        XCTAssertFalse(locked.waitForExistence(timeout: 35))
+        app.swipeUp()
+        XCTAssertFalse(locked.waitForExistence(timeout: 35))
+        XCTAssertTrue(locked.waitForExistence(timeout: 40))
+        XCTAssertFalse(app.staticTexts["offline guide."].exists)
+        enter(pattern, submit: "Unlock")
         expectText("your files.")
     }
     #endif
+
+    func testLockingAndOfflineGuide() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tap("Settings")
+        tap("Privacy & locking")
+        expectText("privacy.")
+        XCTAssertTrue(app.switches["Hide folder covers"].exists)
+        tap("Done")
+        tap("Offline guide")
+        expectText("offline guide.")
+        expectText("If you forget your pattern")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        expectText("unlock.")
+        XCTAssertFalse(app.staticTexts["offline guide."].exists)
+    }
 
     func testBackupReviewAndRestoreEntry() {
         startFileBackup()

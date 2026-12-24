@@ -10,11 +10,15 @@ struct VaultApp: App {
     var body: some Scene {
         WindowGroup {
             VaultRoot(session: session)
+                .environment(session)
                 .font(.dm(15))
                 .foregroundStyle(Color.ink)
                 .tint(Color.ink)
                 .buttonStyle(.plain)
-                .background(PrivacyCover(inactive: phase != .active))
+                .background(PrivacyCover(inactive: phase != .active, session: session))
+                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { _ in
+                    session.activity()
+                }
                 .task { session.start() }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
                     session.lock()
@@ -29,57 +33,100 @@ struct VaultApp: App {
 // Cover the entire app window, including sheets presented above the root view.
 private struct PrivacyCover: UIViewRepresentable {
     let inactive: Bool
+    let session: VaultSession
 
-    func makeUIView(context: Context) -> UIView { UIView() }
+    // Observe input on the window so presented sheets also count. Never consume or log events.
+    final class Anchor: UIView, UIGestureRecognizerDelegate {
+        weak var session: VaultSession?
+        private let input = UITapGestureRecognizer()
+        private let cover = UIView()
+        var inactive = false { didSet { updateCover() } }
 
-    func makeCoordinator() -> UIView {
-        let cover = UIView()
-        cover.backgroundColor = UIColor(Color.setupCanvas)
-        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        cover.accessibilityViewIsModal = true
-        return cover
-    }
-
-    func updateUIView(_ anchor: UIView, context: Context) {
-        let cover = context.coordinator
-        guard inactive, let window = anchor.window else {
-            cover.removeFromSuperview()
-            return
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            // The presenting view can detach while a full-screen sheet still owns the window.
+            if let window, input.view !== window {
+                input.view?.removeGestureRecognizer(input)
+                input.delegate = self
+                window.addGestureRecognizer(input)
+            }
+            updateCover()
         }
-        cover.frame = window.bounds
-        window.addSubview(cover)
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            session?.activity()
+            return false
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive press: UIPress) -> Bool {
+            session?.activity()
+            return false
+        }
+
+        func detach() {
+            input.view?.removeGestureRecognizer(input)
+            cover.removeFromSuperview()
+        }
+
+        private func updateCover() {
+            guard inactive, let window = window ?? input.view as? UIWindow else {
+                cover.removeFromSuperview()
+                return
+            }
+            cover.backgroundColor = UIColor(Color.setupCanvas)
+            cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            cover.accessibilityViewIsModal = true
+            cover.frame = window.bounds
+            window.addSubview(cover)
+        }
     }
 
-    static func dismantleUIView(_ uiView: UIView, coordinator: UIView) {
-        coordinator.removeFromSuperview()
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+
+    static func dismantleUIView(_ anchor: Anchor, coordinator: ()) { anchor.detach() }
+
+    func updateUIView(_ anchor: Anchor, context: Context) {
+        anchor.session = session
+        anchor.inactive = inactive
     }
 }
 
 private struct VaultRoot: View {
     let session: VaultSession
+    @Environment(\.isSceneCaptured) private var captured
 
     var body: some View {
-        screen
-            .disabled(session.operation != nil)
-            .overlay {
-                if session.operation != nil {
-                    VStack(spacing: 12) {
-                        ProgressView(session.transferStatus ?? "Working…")
-                        if session.transferStatus != nil {
-                            Button("Cancel and lock", action: session.lock).frame(minHeight: 44)
-                        }
+        Group {
+            if captured {
+                ContentUnavailableView("Vault is locked", systemImage: "lock.fill",
+                                       description: Text("Stop screen recording or mirroring to continue."))
+            } else {
+                screen
+            }
+        }
+        .onChange(of: captured, initial: true) { _, active in
+            if active { session.lock() }
+        }
+        .disabled(session.operation != nil)
+        .overlay {
+            if session.operation != nil {
+                VStack(spacing: 12) {
+                    ProgressView(session.transferStatus ?? "Working…")
+                    if session.transferStatus != nil {
+                        Button("Cancel and lock", action: session.lock).frame(minHeight: 44)
                     }
-                    .padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
                 }
+                .padding(20).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
             }
-            .alert("Vault", isPresented: Binding(
-                get: { session.notice != nil },
-                set: { if !$0 { session.notice = nil } }
-            )) {
-                Button("OK") { session.notice = nil }
-            } message: {
-                Text(session.notice ?? "")
-            }
+        }
+        .alert("Vault", isPresented: Binding(
+            get: { session.notice != nil },
+            set: { if !$0 { session.notice = nil } }
+        )) {
+            Button("OK") { session.notice = nil }
+        } message: {
+            Text(session.notice ?? "")
+        }
     }
 
     @ViewBuilder private var screen: some View {
@@ -104,8 +151,7 @@ private struct VaultRoot: View {
             LibraryRoot(library: library, session: session, firstVisit: isNew)
         case .unlock:
             PatternView(mode: .unlock, hideTrail: session.hideTrail, back: session.welcome,
-                        submit: session.unlock, recover: session.showRecovery, create: session.begin,
-                        openInvitation: { session.notice = "Invitations aren’t connected in this offline build." })
+                        submit: session.unlock, recover: session.showRecovery, create: session.begin)
         case .unknown:
             UnknownPatternView(retry: session.lock, create: session.createFromAttempt)
         case .backup:

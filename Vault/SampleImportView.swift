@@ -287,35 +287,25 @@ struct SampleImportView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22))
 
         Text("Create something new").font(.dm(17, .bold)).padding(.vertical, 18)
-        HStack(spacing: 8) {
-            Button {
-                request = .camera
-                takingPhoto = true
-            } label: {
-                VStack {
-                    Image("scene-camera").resizable().scaledToFit().frame(height: 116)
-                        .accessibilityHidden(true)
-                    Text("Private camera")
-                    Text("Photo or video").font(.dm(13))
-                }
-                .frame(maxWidth: .infinity, minHeight: 217)
-                .background(.white, in: RoundedRectangle(cornerRadius: 30))
-            }
-            .accessibilityIdentifier("import.camera")
-            .disabled(capacity == 0)
-
-            VStack(spacing: 12) {
-                Image("icon-feather").resizable().frame(width: 42, height: 42)
-                    .padding(7).background(Color(red: 0.64, green: 0.54, blue: 0.87), in: Circle())
+        Button {
+            request = .camera
+            takingPhoto = true
+        } label: {
+            HStack {
+                Image("scene-camera").resizable().scaledToFit().frame(width: 94, height: 100)
                     .accessibilityHidden(true)
-                Text("Write a note")
-                Text("Unavailable").font(.dm(13))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Private camera").font(.dm(17, .semibold))
+                    Text("Photo or video").font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                }
+                Spacer()
+                Image("icon-caret-right").resizable().frame(width: 15, height: 15).accessibilityHidden(true)
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity, minHeight: 217)
-            .background(Color.ink, in: RoundedRectangle(cornerRadius: 30))
+            .padding(.horizontal, 15)
+            .background(.white, in: RoundedRectangle(cornerRadius: 22))
         }
-        .font(.dm(17, .semibold))
+        .accessibilityIdentifier("import.camera")
+        .disabled(capacity == 0)
 
         Spacer(minLength: 0)
     }
@@ -435,22 +425,11 @@ struct SampleImportView: View {
                 row("Save in folder", icon: "folder", value: destination ?? "This vault")
             }
             .accessibilityIdentifier("import.destination")
-            if source == .practice {
-                Toggle("Skip duplicates", isOn: .constant(true))
-                    .tint(Color.switchOn)
-                    .disabled(true)
-                    .padding(.horizontal, 15).frame(minHeight: 62)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 7))
-                Toggle("Optimize storage", isOn: .constant(false))
-                    .disabled(true)
-                    .padding(.horizontal, 15).frame(minHeight: 62)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 7))
-            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .padding(.top, 16)
         if source == .practice {
-            caption("Duplicates are always skipped. Storage optimization is unavailable for samples.")
+            caption("Only new samples are imported. Existing copies stay in place.")
         } else {
             switch source {
             case .photos:

@@ -122,14 +122,48 @@ struct BackupFile: Transferable, Sendable {
         return reader
     }
 
-    @concurrent func verify(words: String) async throws {
+    // Verify every resource first, even when the rehearsal only stages one of them.
+    private func verifiedSample(words: String) throws -> ResourceInput? {
         try Task.checkCancellation()
         if isLegacy {
-            _ = try BackupArchive.open(legacyBytes(), id: id, words: words)
-        } else {
-            let reader = try reader(words: words, check: Task.checkCancellation)
-            try reader.verify(check: Task.checkCancellation)
+            let contents = try BackupArchive.open(legacyBytes(), id: id, words: words)
+            return contents.originals.values.min { $0.count < $1.count }.map(ResourceInput.legacy)
         }
+        let reader = try reader(words: words, check: Task.checkCancellation)
+        try reader.verify(check: Task.checkCancellation)
+        // Prefer a nonempty original and minimize additional disk use.
+        let files = reader.lengths.filter { $0.value > 0 }
+        guard let sample = (files.isEmpty ? reader.lengths : files).min(by: { $0.value < $1.value })
+        else { return nil }
+        return .chunks(sample.value) { try reader.read(sample.key, offset: $0, count: $1) }
+    }
+
+    @concurrent func verify(words: String) async throws {
+        _ = try verifiedSample(words: words)
         try Task.checkCancellation()
+    }
+
+    enum Rehearsal: Equatable, Sendable {
+        case empty, compared(bytes: UInt64)
+    }
+
+    @concurrent func rehearse(words: String) async throws -> Rehearsal {
+        let input = try verifiedSample(words: words)
+        try Task.checkCancellation()
+        guard let input else { return .empty }
+        // Encrypted scratch storage has no slot, persistent key or link to the active library.
+        let restored = try MediaStaging().copy(input, metadata: MediaMetadata(name: "Sample", typeIdentifier: UTType.data.identifier))
+        var offset: UInt64 = 0
+        repeat {
+            try Task.checkCancellation()
+            let count = Int(min(restored.length - offset, UInt64(StreamResource.chunkSize)))
+            try autoreleasepool {
+                guard try restored.read(offset: offset, count: count) == input.read(offset: offset, count: count)
+                else { throw BackupError.damaged }
+            }
+            offset += UInt64(count)
+        } while offset < restored.length
+        try Task.checkCancellation()
+        return .compared(bytes: restored.length)
     }
 }

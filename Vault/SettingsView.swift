@@ -4,7 +4,11 @@ struct SettingsView: View {
     @Bindable var library: SampleLibrary
     @Bindable var session: VaultSession
     let back: () -> Void
-    @State private var showingPrivacy = false
+    private enum Page: String, Identifiable {
+        case privacy, guide
+        var id: String { rawValue }
+    }
+    @State private var page: Page?
     @State private var message: String?
 
     var body: some View {
@@ -15,21 +19,20 @@ struct SettingsView: View {
                 RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
             }
             PageTitle(text: "vault settings.", face: "curious").padding(.top, 18)
-            subtitle("Only for this vault.")
+            subtitle("Manage access, backups and local storage.")
             panel {
-                row("shield-check", "Privacy & locking") { showingPrivacy = true }
+                row("shield-check", "Privacy & locking") { page = .privacy }
                 row("archive", "Backup & restore") { session.showBackup() }
-                row("devices", "Sync this vault") { message = "Device sync is unavailable in this build." }
                 row("hard-drives", "Vault storage") {
                     let total = library.lengths.values.reduce(0, +)
                     let size = ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
                     message = "\(library.lengths.count) of \(LibraryCatalog.itemLimit) files · \(size) of originals on this device."
                 }
-                row("users", "Shared files") { message = "Sharing is unavailable in this build." }
                 row("key", "Recovery words") {
                     message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
                 }
                 row("dots-nine", "Change pattern") { session.showRecovery() }
+                row("info", "Offline guide") { page = .guide }
             }
             Spacer(minLength: 22)
             Button("Lock vault", action: session.lock).buttonStyle(VaultActionStyle())
@@ -37,13 +40,16 @@ struct SettingsView: View {
         .alert("Vault", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
         } message: { Text(message ?? "") }
-        .fullScreenCover(isPresented: $showingPrivacy) {
+        .fullScreenCover(item: $page) { selection in
             VaultPage {
-                RoundButton(name: "Back", icon: "caret-left") { showingPrivacy = false }
+                RoundButton(name: "Back", icon: "caret-left") { page = nil }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                privacy
+                switch selection {
+                case .privacy: privacy
+                case .guide: guide
+                }
                 Spacer(minLength: 20)
-                Button("Done") { showingPrivacy = false }.buttonStyle(VaultActionStyle())
+                Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
             }
             .disabled(library.saving)
             .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
@@ -53,24 +59,52 @@ struct SettingsView: View {
     @ViewBuilder private var privacy: some View {
         PageTitle(text: "privacy.").padding(.vertical, 20)
         panel {
-            HStack {
-                Image("icon-clock").resizable().frame(width: 22, height: 22).accessibilityHidden(true)
-                Text("Auto-lock")
-                Spacer()
-                Text("Immediately").font(.dm(13)).foregroundStyle(Color.secondaryInk)
-            }.modifier(SettingsRow())
+            LabeledContent("Lock when idle") {
+                Picker("Lock when idle", selection: $session.idleLimit) {
+                    ForEach(VaultSession.IdleLimit.allCases, id: \.self) { limit in
+                        Text(limit == .one ? "1 minute" : "\(limit.rawValue) minutes").tag(limit)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .tint(Color.ink)
+                .accessibilityIdentifier("privacy.idle")
+            }
+            .modifier(SettingsRow())
             Toggle("Hide filenames", isOn: preference(\.hideFilenames)).modifier(SettingsRow())
+            Toggle("Hide folder covers", isOn: Binding(
+                get: { library.catalog.hideCovers == true },
+                set: { hidden in Task { await library.change { $0.hideCovers = hidden } } }
+            )).modifier(SettingsRow())
             Toggle("Hide pattern trail", isOn: $session.hideTrail).modifier(SettingsRow())
-            HStack {
-                Text("Duress pattern")
-                Spacer()
-                Text("Unavailable").font(.dm(13)).foregroundStyle(Color.secondaryInk)
-            }.modifier(SettingsRow())
         }
         .tint(Color.switchOn)
-        subtitle("The pattern trail setting applies to the shared lock screen. Locking happens when the app enters the background.")
+        subtitle("The idle timer and pattern trail apply to all vaults on this device. Only video recording pauses the timer. Locking can interrupt a transfer. Backgrounding locks immediately. Vault locks when it detects screen recording or mirroring. Screenshots are still possible.")
             .padding(.top, 12)
         Illustration(name: "privacy", height: 116)
+    }
+
+    @ViewBuilder private var guide: some View {
+        PageTitle(text: "offline guide.").padding(.vertical, 20)
+        guideSection("Opening a vault", "Each pattern opens its own vault. To create a separate one, choose Create a vault on the lock screen. An unknown pattern never erases your files.")
+        guideSection("If you forget your pattern", "Tap Recover on the lock screen. Enter all nine words in order and set a new pattern. Keep the words away from the backup. They cannot bring back deleted files on their own.")
+        guideSection("Save a second copy", "In Backup & restore, enter your words and choose Save encrypted file. Use a separate drive. A Files provider may sync its folder. Choose Test a backup to check the saved file without changing this vault.")
+        guideSection("Move to a new device", "Choose Restore a backup, select the file in Files and enter the words. Set a new pattern. Open your folders and originals before removing anything from the old device.")
+        guideSection("Photos and camera", "Import downloaded items to stay offline. Originals remain in Photos or Files. A camera recording uses a protected temporary file before encryption. Import it before leaving Vault or it can be lost.")
+        guideSection("Sharing an original", "Share → Export to Files creates unencrypted copies. They can include location, names and sound. A Live Photo exports as two files. Anyone with the copies can open them.")
+        guideSection("Your privacy", "Vault has no account or analytics. Locking hides your library. It does not erase it. Deleting the app can remove every local vault. Backups and exported files must be removed separately.")
+    }
+
+    private func guideSection(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.dm(17, .bold)).accessibilityAddTraits(.isHeader)
+            Text(detail).font(.dm(15)).foregroundStyle(Color.secondaryInk)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .padding(.bottom, 10)
     }
 
     private func preference(_ key: WritableKeyPath<LibraryCatalog, Bool>) -> Binding<Bool> {

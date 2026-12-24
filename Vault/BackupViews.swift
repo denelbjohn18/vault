@@ -12,15 +12,16 @@ struct BackupView: View {
 
     var body: some View {
         let file = session.preparedFile
+        let testing = !restoring && session.selectedFile != nil
         VaultPage {
             RoundButton(name: "Back", icon: "caret-left") {
                 if restoring { session.cancelSetup() } else { session.closeBackup() }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            PageTitle(text: restoring ? "restore a backup." : "back up this vault.")
+            PageTitle(text: restoring ? "restore a backup." : testing ? "test a backup." : "back up this vault.")
                 .padding(.top, 20)
-            Illustration(name: restoring ? "file-search" : "saved", height: 124)
+            Illustration(name: restoring || testing ? "file-search" : "saved", height: 124)
                 .padding(.vertical, 12)
-            if restoring { restoreControls } else { saveControls }
+            if restoring || testing { restoreControls } else { saveControls }
         }
         .onDisappear { words = "" }
         .onChange(of: file?.id) { _, id in exporting = id != nil }
@@ -64,36 +65,50 @@ struct BackupView: View {
         .buttonStyle(VaultActionStyle())
         .accessibilityIdentifier("backup.files")
         .disabled(!RecoveryWords.validLength(words) || session.preparedFile != nil)
+        Button("Test a backup") { chooseFile() }
+            .font(.dm(15, .medium)).frame(minHeight: 44)
+            .accessibilityHint("Verify a backup from Files without changing this vault.")
+            .accessibilityIdentifier("backup.test")
         Button("Restore a backup", action: session.showRestore)
             .font(.dm(14, .medium)).frame(minHeight: 44)
     }
 
     @ViewBuilder private var restoreControls: some View {
         if session.selectedFile != nil {
-            hint("File selected. Enter the nine words used for this backup. Vault will check the files before you set a new pattern.")
+            hint(restoring
+                 ? "File selected. Enter the nine words used for this backup. Vault will check the files before you set a new pattern."
+                 : "Use the nine words for the selected backup. Vault will check every file and restore one in encrypted temporary storage.")
             entry
-            hint("This creates a separate vault. Existing vaults stay in place.")
+            hint(restoring
+                 ? "This creates a separate vault. Existing vaults stay in place."
+                 : "The test copy is discarded. Your vault and the backup stay unchanged.")
             Spacer(minLength: 24)
-            Button("Verify backup") {
+            Button(restoring ? "Verify backup" : "Run backup test") {
                 editing = false
-                session.verifyBackup(words: words)
+                if restoring { session.verifyBackup(words: words) }
+                else { session.rehearseBackup(words: words) }
                 words = ""
             }
             .buttonStyle(VaultActionStyle())
-            .accessibilityIdentifier("backup.verify")
+            .accessibilityIdentifier(restoring ? "backup.verify" : "backup.runTest")
             .disabled(!RecoveryWords.validLength(words))
         } else {
             hint("Choose a .vaultbackup file in Files. You’ll need its nine recovery words. Existing vaults stay in place.")
             Spacer(minLength: 24)
         }
         Button(session.selectedFile == nil ? "Choose backup in Files" : "Choose another file") {
-            words = ""
-            request = session.startImport()
-            importing = request != nil
+            chooseFile()
         }
         .buttonStyle(VaultActionStyle(light: session.selectedFile != nil))
         .accessibilityIdentifier("backup.files")
         .padding(.top, 10)
+    }
+
+    private func chooseFile() {
+        words = ""
+        editing = false
+        request = session.startImport()
+        importing = request != nil
     }
 
     private func hint(_ text: String) -> some View {

@@ -24,7 +24,21 @@ final class VaultSession {
     private let pasteboard: UIPasteboard
     private(set) var pendingPattern: [Int] = []
     private(set) var words = ""
-    private(set) var route: Route = .startup
+    private(set) var route: Route = .startup {
+        didSet { scheduleLock() }
+    }
+    enum IdleLimit: Int, CaseIterable {
+        case one = 1, two = 2, five = 5
+    }
+    var idleLimit: IdleLimit {
+        didSet {
+            delay.defaults.set(idleLimit.rawValue, forKey: "access.idleMinutes")
+            scheduleLock()
+        }
+    }
+    @ObservationIgnored private var idleTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var idleDeadline: ContinuousClock.Instant?
+    @ObservationIgnored private var recording = false
     private(set) var operation: Task<Void, Never>?
     var hideTrail: Bool {
         didSet { delay.defaults.set(hideTrail, forKey: "access.hideTrail") }
@@ -36,6 +50,7 @@ final class VaultSession {
         self.pasteboard = pasteboard
         self.store = store
         self.delay = RecoveryDelay(defaults: defaults)
+        idleLimit = IdleLimit(rawValue: defaults.integer(forKey: "access.idleMinutes")) ?? .two
         hideTrail = defaults.bool(forKey: "access.hideTrail")
     }
 
@@ -63,7 +78,38 @@ final class VaultSession {
         }
     }
 
+    func activity(at time: ContinuousClock.Instant = .now) {
+        guard let deadline = idleDeadline else { return }
+        if time >= deadline { lock() }
+        else { scheduleLock(at: time) }
+    }
+
+    func recordingChanged(_ active: Bool) {
+        guard case .library(let library, _) = route, library.isUnlocked, recording != active else { return }
+        recording = active
+        scheduleLock()
+    }
+
+    private func scheduleLock(at time: ContinuousClock.Instant = .now) {
+        idleTask?.cancel()
+        idleTask = nil
+        idleDeadline = nil
+        switch route {
+        case .welcome, .unlock, .startup: return
+        case .library where recording: return
+        default: break
+        }
+        let deadline = time.advanced(by: .seconds(60 * idleLimit.rawValue))
+        idleDeadline = deadline
+        idleTask = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard !Task.isCancelled, self?.idleDeadline == deadline else { return }
+            self?.lock()
+        }
+    }
+
     func lock() {
+        recording = false
         operation?.cancel()
         operation = nil
         generation = UUID()
@@ -208,11 +254,14 @@ final class VaultSession {
     func closeBackup() {
         guard case .backup(let library) = route, operation == nil else { return }
         preparedFile = nil
+        selectedFile = nil
+        fileRequest = nil
         route = .library(library, isNew: false)
     }
 
     func backUp(words: String) {
-        guard case .backup(let library) = route, preparedFile == nil, canAttempt(words) else { return }
+        guard case .backup(let library) = route, selectedFile == nil, fileRequest == nil,
+              preparedFile == nil, canAttempt(words) else { return }
         run {
             self.transferStatus = "Encrypting and verifying…"
             let file = try await library.makeBackup(words: words)
@@ -226,7 +275,7 @@ final class VaultSession {
         guard case .backup = route, preparedFile?.id == id else { return }
         preparedFile = nil
         switch result {
-        case .success: notice = "Files accepted your encrypted backup. Keep your words separately and test a restore."
+        case .success: notice = "Files accepted your encrypted backup. Keep your words separately and choose Test a backup to check this copy."
         case .failure: notice = "Files couldn’t confirm the save. Check the destination before trying again."
         case nil: break
         }
@@ -237,8 +286,16 @@ final class VaultSession {
         route = .restore
     }
 
+    private var canChooseBackup: Bool {
+        switch route {
+        case .backup(let library): library.isUnlocked && preparedFile == nil
+        case .restore: true
+        default: false
+        }
+    }
+
     func startImport() -> UUID? {
-        guard case .restore = route, operation == nil, fileRequest == nil else { return nil }
+        guard canChooseBackup, operation == nil, fileRequest == nil else { return nil }
         selectedFile = nil
         let request = UUID()
         fileRequest = request
@@ -246,7 +303,7 @@ final class VaultSession {
     }
 
     func finishImport(_ request: UUID, result: Result<[URL], Error>?) {
-        guard case .restore = route, fileRequest == request else { return }
+        guard canChooseBackup, fileRequest == request else { return }
         fileRequest = nil
         guard let result else { return }
         guard case .success(let urls) = result, urls.count == 1, let url = urls.first else {
@@ -258,6 +315,24 @@ final class VaultSession {
             let file = try await BackupFile.read(url)
             try Task.checkCancellation()
             self.selectedFile = file
+        }
+    }
+
+    func rehearseBackup(words: String) {
+        guard case .backup(let library) = route, library.isUnlocked, let file = selectedFile,
+              canAttempt(words) else { return }
+        run {
+            self.transferStatus = "Testing the backup…"
+            let result = try await file.rehearse(words: words)
+            try Task.checkCancellation()
+            guard library.isUnlocked else { throw StoreError.locked }
+            self.selectedFile = nil
+            self.delay.reset()
+            self.notice = switch result {
+            case .empty: "The backup opened, but it contains no files to test. Your vault is unchanged."
+            case .compared(let bytes):
+                "Backup test passed. All files verified. One file (\(bytes.formatted()) bytes) was restored, compared and discarded. Your vault is unchanged."
+            }
         }
     }
 
@@ -346,7 +421,9 @@ final class VaultSession {
                 }
                 if case .backup = route {
                     if error as? StoreError == .locked { lock() }
-                    notice = "Backup couldn’t be verified. Check the local originals and try again."
+                    notice = selectedFile == nil
+                        ? "Vault couldn’t complete the backup operation. Check file access and available space."
+                        : "The test couldn’t finish. Check available space and try again. Your vault is unchanged."
                     return
                 }
                 if case .restore = route {

@@ -1,6 +1,6 @@
 # Vault feature backlog
 
-**Delivery order** · The [roadmap](build-plan.md) keeps Version 1 offline. Phase 4 previews V072 and the local verification step of V043 with [portable Files backups](reviews/portable-backups.md). The [Phase 5 preview](reviews/media-imports.md) includes work on selected imports, nested folders, paired Live Photos, camera capture, export and streaming backups from V016, V017, V022, V035–V037 and V072. The [iPhone and simulated iPad round trip](reviews/device-restore.md) passed. A second physical device is still required for V072. V071 is a separate in-app rehearsal. Full M3 cloud backup, M4 device sync and M5 sharing move to Version 2. Checkboxes track the complete acceptance criteria.
+**Delivery order** · The [roadmap](build-plan.md) keeps Version 1 offline. Phase 4 previews V072 and the local verification step of V043 with [portable Files backups](reviews/portable-backups.md). The [Phase 5 preview](reviews/media-imports.md) includes work on selected imports, nested folders, paired Live Photos, camera capture, export and streaming backups from V016, V017, V022, V035–V037 and V072. The [iPhone and simulated iPad round trip](reviews/device-restore.md) passed. A second physical device is still required for V072. The [in-app backup test and idle lock](reviews/offline-release.md) cover V071 and part of V060. Full M3 cloud backup, M4 device sync and M5 sharing move to Version 2. Checkboxes track the complete acceptance criteria.
 
 Vault is an independent iPhone and iPad app for personal and family use. Each unchecked item is a proposed acceptance test. Mark it complete only with a passing test or a repeatable device check. Use synthetic files and disposable accounts for destructive tests.
 
@@ -122,7 +122,7 @@ Use the [App Store version history](https://apps.apple.com/us/app/photo-vault-va
 
 These are original proposals informed by the [recovery guide](https://vaultaire.app/features/secret-phrase/), [backup guide](https://vaultaire.app/features/encrypted-icloud-backup/) and [sharing limitations](https://vaultaire.app/features/secure-sharing/).
 
-- [ ] **V071** Offer a restore rehearsal in isolated temporary storage. Verify a sampled file and discard the rehearsal without changing the live vault or its backup history.
+- [x] **V071** Offer a restore rehearsal in isolated temporary storage. Verify a sampled file and discard the rehearsal without changing the live vault or its backup history. [Evidence](reviews/offline-release.md)
 - [ ] **V072** Before storing irreplaceable media, export a versioned encrypted archive to Files for people without iCloud. Restore it offline onto a second device and compare the full folder tree, metadata and file bytes.
 - [ ] **V073** Offer a hand-picked collection for sharing. Preview the exact recipient view and prove later additions outside the collection never propagate.
 - [ ] **V074** Add an export privacy preview that lists retained location, device and filename metadata. Confirm the selected redactions against the output and leave the vault original untouched.

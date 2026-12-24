@@ -444,7 +444,7 @@ struct BackupRestoreTests {
         #expect(try target.files() == published)
     }
 
-    @Test func interruptedRestoreAndRetryPreserveAnExistingVault() async throws {
+    @Test func outOfSpaceBeforeRestoreCommitAndRetryPreserveAnExistingVault() async throws {
         defer { source.cleanup(); target.cleanup() }
         let encrypted = try await makeBackup()
         let store = target.launch()
@@ -454,7 +454,7 @@ struct BackupRestoreTests {
 
         await #expect(throws: StoreError.unavailable) {
             try await store.restore(encrypted, words: self.words, newPattern: self.replacement) {
-                throw StoreError.unavailable
+                throw CocoaError(.fileWriteOutOfSpace)
             }
         }
         let relaunched = target.launch()

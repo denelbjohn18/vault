@@ -1,6 +1,6 @@
 # Validation, distribution and maintenance
 
-**Version 1** · Develop and test locally using Xcode and simulators. See the [offline restore checks](reviews/portable-backups.md). Hardware validation and independent review remain release gates. No paid enrollment, cloud configuration, paid distribution or account setup is part of Phase 4.
+**Version 1** · Start with the [offline candidate checks](reviews/offline-release.md), [media import results](reviews/media-imports.md) and [cross-device rehearsal](reviews/device-restore.md). The steps below for connected services apply to later versions only. Hardware validation, an independent security review, updated disclosures and a distribution decision are still open. No paid enrollment or cloud setup is part of the current build.
 
 ## Version 2 planning
 
