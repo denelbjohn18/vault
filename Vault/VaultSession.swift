@@ -1,4 +1,5 @@
-import Foundation
+import UIKit
+import UniformTypeIdentifiers
 import Observation
 
 @MainActor @Observable
@@ -14,6 +15,8 @@ final class VaultSession {
     private var generation = UUID()
     private var hasExistingVault = false
     private var recovery: String?
+    private var copiedChange: Int?
+    private let pasteboard: UIPasteboard
     private(set) var pendingPattern: [Int] = []
     private(set) var words = ""
     private(set) var route: Route = .startup
@@ -24,7 +27,9 @@ final class VaultSession {
     }
     var notice: String?
 
-    init(store: OfflineStore = OfflineStore(), defaults: UserDefaults = .standard) {
+    init(store: OfflineStore = OfflineStore(), defaults: UserDefaults = .standard,
+         pasteboard: UIPasteboard = .general) {
+        self.pasteboard = pasteboard
         self.store = store
         self.delay = RecoveryDelay(defaults: defaults)
         hideTrail = defaults.bool(forKey: "access.hideTrail")
@@ -58,6 +63,7 @@ final class VaultSession {
         operation?.cancel()
         operation = nil
         generation = UUID()
+        discardObsoleteCopy()
         store.lock()
         if case .library(let library, _) = route { library.clear() }
         recovery = nil
@@ -100,6 +106,7 @@ final class VaultSession {
     }
 
     func retryDrawing() {
+        discardObsoleteCopy()
         pendingPattern = []
         words = ""
         route = .draw
@@ -123,8 +130,34 @@ final class VaultSession {
         }
     }
 
+    @discardableResult
+    func copyWords() -> Bool {
+        guard case .words = route, RecoveryWords.validLength(words) else { return false }
+        let before = pasteboard.changeCount
+        pasteboard.setItems([[UTType.utf8PlainText.identifier: words]],
+                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
+        let after = pasteboard.changeCount
+        guard after != before else {
+            notice = "Couldn’t copy your recovery words. Write them down in order."
+            return false
+        }
+        copiedChange = after
+        return true
+    }
+
+    private func discardObsoleteCopy() {
+        guard let copiedChange else { return }
+        self.copiedChange = nil
+        if pasteboard.changeCount == copiedChange {
+            pasteboard.setItems([], options: [.localOnly: true])
+        }
+    }
+
     func regenerate() {
-        do { words = try RecoveryWords.generate() }
+        do {
+            words = try RecoveryWords.generate()
+            discardObsoleteCopy()
+        }
         catch { notice = "Couldn’t generate new words. Try again before continuing." }
     }
 
@@ -187,6 +220,7 @@ final class VaultSession {
         guard store.isCurrent(opened.handle) else { throw StoreError.locked }
         let library = try SampleLibrary(store: store, opened: opened)
         hasExistingVault = true
+        copiedChange = nil  // Allow pasting after setup. iOS expires the item independently.
         recovery = nil
         pendingPattern = []
         words = ""

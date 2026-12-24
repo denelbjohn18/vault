@@ -52,6 +52,19 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Poppy field"].exists)
     }
 
+    func testRecoveryCopyAndRegeneration() {
+        beginSetup()
+        enter(pattern, submit: "Confirm pattern")
+        let copy = app.buttons["setup.copy"]
+        tap("setup.copy")
+        XCTAssertEqual(copy.label, "Copied")
+        tap("Generate new words")
+        XCTAssertEqual(copy.label, "Copy words")
+        tap("setup.saved")
+        XCTAssertTrue(app.secureTextFields["words.entry"].waitForExistence(timeout: 12))
+        XCTAssertFalse(copy.exists)
+    }
+
     func testCancelInFilesKeepsOriginal() {
         beginSetup()
         reviewFirstImport()
@@ -132,7 +145,13 @@ final class VaultUITests: XCTestCase {
         let button = app.buttons[submit]
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 12), "Missing \(submit)")
         XCTAssertFalse(button.isEnabled)
-        for dot in dots { app.buttons["pattern.dot.\(dot)"].tap() }
+        for dot in dots {
+            let target = app.buttons["pattern.dot.\(dot)"]
+            target.tap()
+            // Check each event before sending the next one on a busy simulator.
+            if !target.isSelected { target.tap() }
+            XCTAssertTrue(target.isSelected)
+        }
         XCTAssertTrue(button.isEnabled)
         button.tap()
     }

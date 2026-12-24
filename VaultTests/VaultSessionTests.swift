@@ -102,6 +102,34 @@ struct VaultSessionTests {
         #expect(!FileManager.default.fileExists(atPath: root.path))
     }
 
+    @Test func recoveryCopyOnlyDuringSetupAndNeverClearsAnotherItem() throws {
+        defer { cleanup() }
+        // Use a new named pasteboard for each case. iOS can retire it when the last item is cleared.
+        for action in ["regenerate", "lock", "replace"] {
+            let board = UIPasteboard.withUniqueName()
+            let session = VaultSession(store: OfflineStore(root: root, service: service),
+                                       defaults: defaults, pasteboard: board)
+            session.begin()
+            #expect(!session.copyWords())
+            session.propose(first)
+            session.confirm(first)
+            #expect(!board.hasStrings)
+            #expect(session.copyWords())
+            let matches = board.string == session.words && RecoveryWords.validLength(session.words)
+            #expect(matches)
+            if action == "replace" {
+                board.string = "unrelated"
+                session.retryDrawing()
+                #expect(board.string == "unrelated")
+                UIPasteboard.remove(withName: board.name)
+            } else {
+                if action == "regenerate" { session.regenerate() } else { session.lock() }
+                let current = UIPasteboard(name: board.name, create: false)
+                #expect(current?.hasStrings != true)
+            }
+        }
+    }
+
     @Test func delaySurvivesReopeningAndExpires() {
         defer { cleanup() }
         let delay = RecoveryDelay(defaults: defaults)

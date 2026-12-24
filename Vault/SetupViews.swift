@@ -26,6 +26,7 @@ struct WelcomeView: View {
 
 struct WordsView: View {
     let session: VaultSession
+    @State private var copied: UUID?
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
@@ -35,15 +36,38 @@ struct WordsView: View {
             Illustration(name: "recovery-words", height: 85).padding(.top, 8)
             Text("Use these words if you forget your pattern.")
                 .foregroundStyle(Color.secondaryInk).padding(.bottom, 14)
-            Text(session.words).font(.dm(16))
-                .padding(15)
-                .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                .accessibilityIdentifier("setup.words")
-            Button("Generate new words", action: session.regenerate)
-                .font(.dm(14, .medium)).frame(minHeight: 44)
-            Text("Write all nine words down in order. Keep them private and separate from your device. You won’t be able to display them again.")
-                .font(.dm(14)).foregroundStyle(Color.secondaryInk).padding(14)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.words).font(.dm(16))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("setup.words")
+                Button {
+                    copied = session.copyWords() ? UUID() : nil
+                } label: {
+                    Label(copied == nil ? "Copy words" : "Copied",
+                          systemImage: copied == nil ? "doc.on.doc" : "checkmark")
+                        .font(.dm(14, .medium)).frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("setup.copy")
+                .accessibilityHint("Copies all nine words on this device for one minute.")
+                .task(id: copied) {
+                    guard copied != nil else { return }
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    copied = nil
+                }
+                Text("On this device for 1 minute. Paste only into a trusted app.")
+                    .font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(15)
+            .background(.white, in: RoundedRectangle(cornerRadius: 16))
+            Button("Generate new words") {
+                copied = nil
+                session.regenerate()
+            }
+            .font(.dm(14, .medium)).frame(minHeight: 44)
+            Text("Save all nine words in order, separately from your device. Finish setup before switching apps. You won’t see these words again.")
+                .font(.dm(14)).foregroundStyle(Color.secondaryInk).padding(12)
             Spacer(minLength: 20)
             Text("If you lose both the pattern and the words, you’ll lose access. These words cannot restore deleted files.")
                 .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(.bottom, 12)
@@ -147,7 +171,7 @@ struct RecoverView: View {
                 .onSubmit { editing = false }
             Text("\(phrase.split(whereSeparator: \.isWhitespace).count) of 9 words")
                 .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(.top, 10)
-            Text(confirming ? "Check your written copy before creating the vault." :
+            Text(confirming ? "Check your saved copy before creating the vault." :
                     "Only a vault still on this device can be opened. Choosing a new pattern keeps its files.")
                 .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(14)
             Spacer(minLength: 24)
