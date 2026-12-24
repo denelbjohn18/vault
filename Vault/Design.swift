@@ -102,6 +102,24 @@ struct Illustration: View {
     }
 }
 
+// Keep the review actions within reach even when a folder contains thousands of files.
+struct ReviewList<Rows: View>: View {
+    let count: Int
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View {
+        if count > 12 {
+            ScrollView {
+                LazyVStack(spacing: 2, content: rows)
+            }
+            .frame(height: 340)
+            .scrollIndicators(.visible)
+        } else {
+            VStack(spacing: 2, content: rows)
+        }
+    }
+}
+
 /// Flexible spacers keep the action near the bottom until Dynamic Type or a
 /// short screen needs the whole page to scroll.
 struct VaultPage<Content: View>: View {

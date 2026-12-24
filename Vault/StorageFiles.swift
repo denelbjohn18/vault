@@ -130,6 +130,16 @@ struct StorageFiles {
         }, check: check)
     }
 
+    // Before committing a purge, mark each old revision just like a staged import.
+    // A crash on either side of the rename leaves the published slot in charge.
+    func markForRemoval(_ vault: UUID, revisions: Set<UUID>, check: () throws -> Void) throws {
+        try prepare(directory(vault))
+        for revision in revisions {
+            try check()
+            try write(Data(), to: marker(vault, revision))
+        }
+    }
+
     /// Only the authenticated, published catalog decides ownership. Unmarked objects stay untouched.
     func reconcile(_ vault: UUID, references: Set<UUID>) throws {
         let folder = directory(vault)

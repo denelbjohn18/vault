@@ -91,6 +91,24 @@ final class ExportSession {
         }
     }
 
+    func review(_ selection: [Int], originals: [Int: Data], in library: SampleLibrary) {
+        guard library.isUnlocked, Set(selection).isSubset(of: Set(library.samples)) else {
+            clear()
+            outcome = .unavailable
+            return
+        }
+        var metadata = library.media
+        var reviewed = selection
+        if selection.count == 1, let id = selection.first, let part = library.survivingPart(of: id) {
+            // Only an individual Live Photo can be reviewed as a single surviving file.
+            metadata[part]?.motionID = nil
+            reviewed = [part]
+        }
+        review(reviewed, originals: originals, media: metadata, hide: library.hideFilenames) {
+            [weak source = library] in source?.isUnlocked == true
+        }
+    }
+
     func review(_ selection: [Int], originals: [Int: Data], media: [Int: MediaMetadata] = [:], hide: Bool = false,
                 authorized: @escaping @MainActor () -> Bool = { true }) {
         clear()
@@ -153,6 +171,11 @@ struct ExportReview: View {
     @State private var session = ExportSession()
     @State private var attempt = 0
 
+    private var survivingPart: Int? {
+        guard ids.count == 1, let id = ids.first else { return nil }
+        return library.survivingPart(of: id)
+    }
+
     var body: some View {
         @Bindable var session = session
         VaultPage {
@@ -175,9 +198,7 @@ struct ExportReview: View {
                 originals[id] = bytes
             }
             guard !Task.isCancelled, !library.lengths.isEmpty else { return }
-            session.review(ids, originals: originals, media: library.media, hide: library.hideFilenames) {
-                [weak source = library] in source?.isUnlocked == true
-            }
+            session.review(ids, originals: originals, in: library)
         }
         .onDisappear(perform: session.clear)
         .onChange(of: phase) { _, phase in
@@ -207,7 +228,12 @@ struct ExportReview: View {
         Text(session.files.count == 1 ? "1 original" : "\(session.files.count) originals")
             .foregroundStyle(Color.secondaryInk)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-        VStack(spacing: 2) {
+        if let part = survivingPart {
+            Text(part == ids.first ? "Motion is unavailable. Only the still image will be exported." :
+                 "The still image is unavailable. Only the motion video will be exported.")
+                .font(.dm(15, .semibold)).padding(.top, 12)
+        }
+        ReviewList(count: session.files.count) {
             ForEach(session.files) { file in
                 HStack(spacing: 12) {
                     if let data = file.data, let image = UIImage(data: data) {
@@ -216,7 +242,8 @@ struct ExportReview: View {
                     }
                     VStack(alignment: .leading, spacing: 4) {
                         Text(file.filename).font(.dm(15, .semibold))
-                        Text(library.media[file.id]?.kind ?? (file.id == 3 ? "Video poster only · PNG" : "Synthetic photo · PNG"))
+                        Text(survivingPart == file.id ? (file.id == ids.first ? "Still image" : "Motion video") :
+                             library.media[file.id]?.kind ?? (file.id == 3 ? "Video poster only · PNG" : "Synthetic photo · PNG"))
                             .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     }
                     Spacer(minLength: 0)
@@ -249,7 +276,7 @@ struct ExportReview: View {
         .background(.white, in: .rect(cornerRadius: 22)).padding(.top, 16)
         Spacer(minLength: 16)
         if session.preparing != nil { ProgressView("Preparing originals…") }
-        Button("Export to Files") { session.confirm(library: library) }
+        Button(survivingPart == nil ? "Export to Files" : "Export surviving file") { session.confirm(library: library) }
             .buttonStyle(VaultActionStyle()).accessibilityIdentifier("export.commit")
             .disabled(session.files.isEmpty || session.presenting || session.preparing != nil || session.export != nil)
         Button("Cancel", action: leave)

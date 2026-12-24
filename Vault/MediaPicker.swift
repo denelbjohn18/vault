@@ -42,7 +42,7 @@ enum MediaSelection {
         switch self {
         case .photos(let providers):
             guard !providers.isEmpty else { return [] }
-            guard providers.count <= limit, providers.filter({ Self.isLive($0) }).count <= limit - providers.count
+            guard providers.count <= limit
             else { throw StoreError.tooLarge }
             let staging = try MediaStaging()
             var sources = [MediaSource]()

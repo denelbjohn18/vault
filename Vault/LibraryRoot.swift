@@ -17,12 +17,13 @@ struct LibraryRoot: View {
     let session: VaultSession
     @State private var tab: LibraryTab = .files
     @State private var importing = false
+    @State private var completedFirstImport = false
     let firstVisit: Bool
     @Environment(\.accessibilityReduceTransparency) private var opaqueDock
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            if firstVisit && library.samples.isEmpty && library.folders.isEmpty {
+            if firstVisit && !completedFirstImport && library.catalog.samples.isEmpty && library.folders.isEmpty {
                 empty
             } else {
                 LibraryView(tab: tab, library: library, lock: session.lock, add: { importing = true })
@@ -45,6 +46,7 @@ struct LibraryRoot: View {
         }
         .fullScreenCover(isPresented: $importing) {
             SampleImportView(library: library) { importedFolder in
+                completedFirstImport = true
                 tab = importedFolder ? .folders : .files
             } close: {
                 importing = false

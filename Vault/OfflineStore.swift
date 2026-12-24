@@ -23,7 +23,9 @@ private struct Snapshot: Codable, Equatable {
     var legacy: [Int: Data]?
 
     // Keep both v1 credential envelopes valid during migration, including the one we didn't use.
-    private static let magic = Data([0x56, 0x4c, 0x54, 2])
+    // Older readers must fail closed instead of silently showing or dropping Trash.
+    private static let v2 = Data([0x56, 0x4c, 0x54, 2])
+    private static let magic = Data([0x56, 0x4c, 0x54, 3])
     private enum CodingKeys: String, CodingKey { case catalog, objects }
     private struct Legacy: Decodable {
         let catalog: Data
@@ -34,9 +36,11 @@ private struct Snapshot: Codable, Equatable {
 
     static func decode(_ bytes: Data) throws -> Snapshot {
         let decoder = PropertyListDecoder()
-        if bytes.starts(with: Self.magic) {
+        if bytes.starts(with: Self.magic) || bytes.starts(with: Self.v2) {
             let value = try decoder.decode(Self.self, from: bytes.dropFirst(Self.magic.count))
-            guard value.objects.count <= 128, value.revisions.count == value.objects.count,
+            let limit = bytes.starts(with: Self.v2) ? 128 : LibraryCatalog.resourceLimit
+            guard value.objects.count <= limit, value.catalog.count <= LibraryCatalog.catalogLimit,
+                  value.revisions.count == value.objects.count,
                   value.objects.values.allSatisfy(\.valid) else { throw StoreError.corrupt }
             return value
         }
@@ -46,7 +50,7 @@ private struct Snapshot: Codable, Equatable {
     }
 
     func encoded() throws -> Data {
-        guard legacy == nil, objects.count <= 128, catalog.count <= 16 * 1024 * 1024
+        guard legacy == nil, objects.count <= LibraryCatalog.resourceLimit, catalog.count <= LibraryCatalog.catalogLimit
         else { throw StoreError.tooLarge }
         return try Self.magic + PropertyListEncoder().encode(self)
     }
@@ -68,7 +72,7 @@ private struct Slot {
     private static let prefixSize = 1 + 36 + 16
     private static let envelopeSize = 64 + 60
     private static let headerSize = prefixSize + 2 * envelopeSize
-    private static let fileLimit = 17 * 1024 * 1024
+    private static let fileLimit = LibraryCatalog.catalogLimit + 8 * 1024 * 1024
 
     private var prefix: Data { Data([1]) + Data(id.uuidString.utf8) + recoverySalt }
     private var header: Data { prefix + pattern + recovery }
@@ -133,6 +137,7 @@ private struct Slot {
         let plain = try snapshot.encoded()
         let context = catalogContext(length: plain.count + 60)
         let data = try header + VaultCrypto.seal(plain, using: master, context: context)
+        guard data.count + 32 <= Self.fileLimit else { throw StoreError.tooLarge }
         return data + Data(SHA256.hash(data: data))
     }
 }
@@ -373,9 +378,12 @@ actor OfflineStore {
             let snapshot = try slot.snapshot(using: session.master)
             var catalog = try BackupContents.portableCatalog(snapshot.catalog, resources: Set(snapshot.objects.keys))
             catalog.backupPreview = false
+            var lengths = snapshot.objects.mapValues(\.length)
+            if let trash = catalog.trash, !trash.isEmpty {
+                for id in try catalog.purge(trash) { lengths[id] = nil }
+            }
             let bytes = try PropertyListEncoder().encode(catalog)
-            let lengths = snapshot.objects.mapValues(\.length)
-            for (item, object) in snapshot.objects where object.length == 0 {
+            for (item, object) in snapshot.objects where object.length == 0 && lengths[item] != nil {
                 _ = try object.read(from: files.object(session.id, object.revision), vault: session.id,
                                     id: item, range: 0..<0) { try check(handle) }
             }
@@ -426,6 +434,60 @@ actor OfflineStore {
         }
     }
 
+    // Read each authenticated chunk once. A missing or damaged file doesn't strand its siblings.
+    func checkOriginals(handle: VaultHandle) throws -> Set<Int> {
+        try perform {
+            let session = try current(handle)
+            guard try load(session.id).digest == session.digest else { throw StoreError.locked }
+            var damaged = Set<Int>()
+            for (id, object) in session.objects {
+                try check(handle)
+                let url = files.object(session.id, object.revision)
+                do {
+                    var start: UInt64 = 0
+                    repeat {
+                        let end = min(start + UInt64(StreamResource.chunkSize), object.length)
+                        try autoreleasepool {
+                            _ = try object.read(from: url, vault: session.id, id: id, range: start..<end) {
+                                try check(handle)
+                            }
+                        }
+                        start = end
+                    } while start < object.length
+                } catch StoreError.corrupt {
+                    damaged.insert(id)
+                } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                    damaged.insert(id)
+                }
+            }
+            try check(handle)
+            return damaged
+        }
+    }
+
+    func purge(handle: VaultHandle, items: Set<Int>,
+               beforePublish: @Sendable () throws -> Void = {}) throws -> OpenedVault {
+        try perform {
+            let session = try current(handle)
+            let slot = try load(session.id)
+            guard slot.digest == session.digest else { throw StoreError.locked }
+            let previous = try slot.snapshot(using: session.master)
+            var catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: previous.catalog)
+            try catalog.validate(resourceIDs: Set(previous.objects.keys))
+            let removed = try catalog.purge(items)
+            let objects = previous.objects.filter { !removed.contains($0.key) }
+            try catalog.validate(resourceIDs: Set(objects.keys))
+            let next = Snapshot(catalog: try PropertyListEncoder().encode(catalog), objects: objects)
+            try check(handle)
+            try files.reconcile(slot.id, references: previous.revisions)
+            try files.markForRemoval(slot.id, revisions: previous.revisions.subtracting(next.revisions)) {
+                try check(handle)
+            }
+            try commit(slot, next, session.master, handle) { _ in try beforePublish() }
+            return next.opened(handle)
+        }
+    }
+
     enum WriteStep: Sendable { case chunk, resourceVerified, catalogVerified }
 
     @discardableResult
@@ -435,7 +497,8 @@ actor OfflineStore {
             let session = try current(handle)
             let slot = try load(session.id)
             guard slot.digest == session.digest else { throw StoreError.corrupt }
-            guard catalog.count <= 16 * 1024 * 1024, session.objects.count + adding.count + staged.count <= LibraryCatalog.itemLimit
+            guard catalog.count <= LibraryCatalog.catalogLimit,
+                  session.objects.count + adding.count + staged.count <= LibraryCatalog.resourceLimit
             else { throw StoreError.tooLarge }
             var next = Snapshot(catalog: catalog, objects: session.objects)
             try prepare(&next, vault: session.id, handle: handle)

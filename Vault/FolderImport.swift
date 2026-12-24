@@ -6,7 +6,10 @@ struct FolderImport: Sendable {
     let files: [MediaSource]
     let parents: [String]
 
-    @concurrent static func prepare(_ url: URL, limit: Int) async throws -> Self {
+    private static let entryKeys: Set<URLResourceKey> = [.isPackageKey, .isAliasFileKey]
+
+    @concurrent static func prepare(_ url: URL, limit: Int,
+                                    progress: @Sendable (Int, Int?) -> Void = { _, _ in }) async throws -> Self {
         try Task.checkCancellation()
         guard url.isFileURL else { throw StoreError.unavailable }
         guard limit >= 0 else { throw StoreError.tooLarge }
@@ -20,7 +23,7 @@ struct FolderImport: Sendable {
             var error: NSError?
             var result: Result<Self, Error>?
             coordinator.coordinate(readingItemAt: url, options: [], error: &error) { local in
-                result = Result { try stage(local, limit: min(limit, LibraryCatalog.itemLimit)) }
+                result = Result { try stage(local, limit: min(limit, LibraryCatalog.itemLimit), progress: progress) }
             }
             try Task.checkCancellation()
             guard let result, error == nil else { throw StoreError.unavailable }
@@ -28,27 +31,32 @@ struct FolderImport: Sendable {
         } onCancel: { coordinator.cancel() }
     }
 
-    private static func inspect(_ url: URL) throws -> stat {
+    private static func inspect(_ url: URL, checkDownload: Bool = true) throws -> stat {
         try Task.checkCancellation()
         var info = stat()
         guard lstat(url.path, &info) == 0, info.st_flags & UInt32(SF_DATALESS) == 0,
               info.st_mode & S_IFMT == S_IFDIR || info.st_mode & S_IFMT == S_IFREG,
               !url.lastPathComponent.hasPrefix(".") || url.pathExtension.lowercased() != "icloud"
         else { throw StoreError.unavailable }
-        let values = try url.resourceValues(forKeys: [.isPackageKey, .isAliasFileKey,
-                                                     .ubiquitousItemDownloadingStatusKey])
+        let values = try url.resourceValues(forKeys: entryKeys)
+        if checkDownload {
+            let cloud = try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey])
+            guard cloud.ubiquitousItemDownloadingStatus != .notDownloaded else { throw StoreError.unavailable }
+        }
         guard values.isPackage != true, values.isAliasFile != true,
-              values.ubiquitousItemDownloadingStatus != .notDownloaded,
               MediaMetadata(name: url.lastPathComponent, typeIdentifier: "public.data").valid
         else { throw StoreError.unavailable }
         return info
     }
 
-    private static func stage(_ root: URL, limit: Int) throws -> Self {
+    private static func stage(_ root: URL, limit: Int, progress: @Sendable (Int, Int?) -> Void) throws -> Self {
         let original = try inspect(root)
+        // Same-volume descendants of a local folder still get the per-entry dataless,
+        // placeholder, alias and link checks. Avoid a provider round trip for every local name.
+        let checkDownload = try root.resourceValues(forKeys: [.isUbiquitousItemKey]).isUbiquitousItem != false
         var failed = false
         guard original.st_mode & S_IFMT == S_IFDIR,
-              let entries = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [],
+              let entries = FileManager.default.enumerator(at: root, includingPropertiesForKeys: Array(entryKeys),
                   errorHandler: { _, _ in failed = true; return false })
         else { throw StoreError.unavailable }
 
@@ -61,7 +69,7 @@ struct FolderImport: Sendable {
             guard let url = entry as? URL, level > 0, level <= ancestors.count else { throw StoreError.unavailable }
             ancestors.removeSubrange(level...)
             let parent = ancestors[level - 1]
-            let info = try inspect(url)
+            let info = try inspect(url, checkDownload: checkDownload)
             // Foundation does not descend into mounted volumes.
             guard info.st_dev == original.st_dev else { throw StoreError.unavailable }
             observed.append((url, info))
@@ -74,12 +82,18 @@ struct FolderImport: Sendable {
             } else if url.lastPathComponent != ".DS_Store" {
                 guard inputs.count < limit else { throw StoreError.tooLarge }
                 inputs.append((parent, url))
+                if inputs.count.isMultiple(of: 100) { progress(inputs.count, nil) }
             }
         }
         guard !failed else { throw StoreError.unavailable }
         inputs.sort { ($0.parent, $0.url.lastPathComponent) < ($1.parent, $1.url.lastPathComponent) }
         let staging = try MediaStaging()
-        let files = try inputs.map { try staging.copy($0.url, name: nil, typeIdentifier: nil) }
+        progress(0, inputs.count)
+        let files = try inputs.enumerated().map { index, input in
+            let file = try staging.copy(input.url, name: nil, typeIdentifier: nil)
+            if (index + 1).isMultiple(of: 100) || index + 1 == inputs.count { progress(index + 1, inputs.count) }
+            return file
+        }
         // A directory read claim cannot prevent every provider from changing descendants.
         for (url, before) in observed {
             try Task.checkCancellation()

@@ -2,7 +2,7 @@
 
 ## Version 1 · Offline, free to develop
 
-Build a private iPhone and iPad library that can be used and restored without an account, network access, a backend or paid Apple enrollment. Use Xcode, the simulator and locally signed development builds. No ads, billing, telemetry, CloudKit, device sync or automatic transfers. Paid distribution is a separate decision.
+Build a private iPhone and iPad library that can be used and restored without an account, network access, a backend or paid Apple enrollment. Use Xcode, the simulator and locally signed development builds. No ads, billing, telemetry, CloudKit, device sync or automatic transfers. Complete the native build first. Plan phone-only installation through TestFlight and the App Store [after enrollment](release.md#apple-distribution-later).
 
 Each person gets an independent local library. Keep the list of private vaults hidden. Show contents, settings and storage usage only within the current unlocked vault. Preserve original media by default.
 
@@ -22,8 +22,8 @@ The development build accepts selected photos, videos, paired Live Photos and fo
 
 The first pilot can use disposable files. Before recommending Vault as a primary library, prioritize these gaps from the [feature backlog](backlog.md).
 
-1. **Safe removal and repair.** There is no individual delete control yet. Support confirmed deletion within the current vault, interruption recovery and clear reporting when an original is missing. Verify that the other vaults, source files and backups survive. Keep deleting originals from Photos or Files a separate, optional operation (V013, V014, V023, V025).
-2. **Capacity and migration.** The current limit is 128 file slots per vault. A Live Photo uses two. Larger libraries need compatible storage and backup readers, a reversible migration, and memory, performance and low-space tests up to the 10,000-item goal (V015, V020, V069).
+1. **Safe removal and repair.** [Vault Trash](reviews/offline-release.md#trash-and-original-checks) supports single and batch removal, restoration, confirmed purge and checks for missing or damaged files. Exercise recovery on hardware under disk pressure and after a forced quit. Vault leaves sources in Photos and Files alone (V013, V014, V023, V025).
+2. **Capacity and migration.** The local catalog accepts 10,000 items including Trash. One Live Photo uses two resources and one item. A full small-file round trip passed in Simulator. Test a real mixed library, scrolling, memory, concurrent playback and large transfers under low space. Verify an in-place upgrade on a signed device and retain an older compatible backup for rollback (V015, V020, V069).
 3. **Media and accessibility.** Verify the supported formats, camera, paired playback, metadata warnings and export with real devices. Provide a clear fallback for unsupported previews. Complete recovery and export with VoiceOver and large type (V022, V029, V035–V037, V068).
 4. **Release evidence.** Verify a signed upgrade and two-device restore, close independent review findings, finalize disclosures and test the chosen distribution method. See the [release record](reviews/offline-release.md) and [publisher checklist](legal/release-checklist.md).
 
@@ -33,7 +33,7 @@ Proceed with recovery and release checks while the camera and second-device test
 
 - **Keep before personal use** — a signed upgrade and restore on real devices, interruption and low-storage checks, camera and microphone checks for enabled capture, a manual listening test, accessibility and lock checks, accurate privacy disclosures and an independent review of the candidate.
 - **Can follow the first pilot** — salvaging interrupted camera clips, extra viewers, appearance choices, custom icons and localization beyond the initial language. Preserve the recording loss warning and discard incomplete drafts. Destructive duress actions stay out of the offline pilot.
-- **Outside the current budget** — hosted distribution and connected services. The app stays offline. No account or paid enrollment is needed for simulator testing.
+- **Later distribution** — keep the app free. Apple membership and distribution signing can wait until after local development. Family testers should be able to install on their own iPhone or iPad. Connected services remain separate.
 
 ### Phase 4 boundary
 
@@ -48,7 +48,7 @@ Start only after a separate budget and account decision. Keep all Version 1 func
 1. **iCloud backups** (M3, V038–V045). Review the parked CloudKit prototype on the local `prototype/v2-cloudkit` branch. Provision an eligible team and container only with approval. Verify private storage, opt-in enrollment, version history, transfer interruption, account changes, quota, retention and restore on replacement hardware. Never treat an old preview preference as consent.
 2. **Device sync and nearby transfer** (M4). Validate approval, offline conflict handling, revocation and recovery on separate devices before enabling any automatic transfer.
 3. **Family sharing** (M5). Test participant-only encrypted copies with distinct accounts and permissions. Assess links and contribution inboxes separately.
-4. **Distribution** (M7). Recheck signing, privacy disclosures, encryption compliance, update safety and the chosen distribution route. TestFlight and store distribution are outside the free development plan.
+4. **Connected release review** (M7). Recheck signing, privacy disclosures, encryption compliance and update safety for connected features. The offline build can ship separately after its own release checks.
 
 The [original feature checklist](backlog.md) keeps its M0–M8 groupings and requirement IDs for traceability. These are acceptance categories, separate from the numbered delivery phases. [Connected architecture](cloud.md) describes future scope. Optional personalization must preserve the recovery path.
 

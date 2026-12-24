@@ -4,14 +4,13 @@ struct LibraryView: View {
     let tab: LibraryTab
     let library: SampleLibrary
     private var samples: [Int] { library.samples }
-    private var favorites: Set<Int> { library.favorites }
     private var folders: [String: [Int]] { library.folders }
     private var hideFilenames: Bool { library.hideFilenames }
     let lock: () -> Void
     let add: () -> Void
 
     private enum Page: Hashable, Identifiable {
-        case folder(String), search, select([Int]), move, viewer([Int], Int), export([Int])
+        case folder(String), search, select([Int]), move, viewer([Int], Int), export([Int]), trash
         var id: Self { self }
     }
 
@@ -57,7 +56,7 @@ struct LibraryView: View {
     }
 
     private func contents(of title: String) -> [Int] {
-        let members = folders[title] ?? []
+        let members = Set(folders[title] ?? [])
         return samples.filter(members.contains)
     }
 
@@ -74,12 +73,13 @@ struct LibraryView: View {
             switch page {
             case .folder(let name): files(in: name)
             case .search: search
+            case .trash: TrashView(library: library, close: back)
             case .select(let ids): select(ids)
             case .move: folderList(moving: true)
             case .export(let ids):
                 ExportReview(ids: ids, library: library, close: back)
             case .viewer(let ids, let index):
-                ItemViewer(ids: ids, library: library, index: index, back: back, export: { open(.export([$0])) })
+                ItemViewer(ids: ids, library: library, index: index, back: back, removed: { cover = nil }, export: { open(.export([$0])) })
             }
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -87,12 +87,15 @@ struct LibraryView: View {
 
     private func files(in folder: String? = nil) -> some View {
         let source = folder.map { contents(of: $0) } ?? samples
+        let favorites = library.favorites
         let visible = source.filter { id in
             switch filter {
             case "Photos": library.media[id]?.isImage ?? (id != 3)
             case "Videos": library.media[id]?.isVideo ?? (id == 3)
-            case "Other": library.media[id].map { !$0.isImage && !$0.isVideo } ?? false
+            case "Audio": library.media[id]?.isAudio == true
+            case "Other": library.media[id].map { !$0.isImage && !$0.isVideo && !$0.isAudio } ?? false
             case "Favorites": favorites.contains(id)
+            case "Unavailable": library.hasUnavailablePart(id)
             default: true
             }
         }
@@ -104,6 +107,14 @@ struct LibraryView: View {
         assert(ordered.count == visible.count && Set(ordered) == Set(visible))
         return libraryPage(bottom: folder == nil ? 170 : 40) {
             bar(hasBack: folder != nil) {
+                if folder == nil {
+                    Button { open(.trash) } label: {
+                        Image(systemName: "trash").frame(width: 44, height: 44)
+                            .background(.white, in: Circle())
+                    }
+                    .accessibilityLabel("Trash")
+                    .accessibilityValue("\(library.trash.count) items")
+                }
                 chip("Select", size: 15) {
                     selection = []
                     open(.select(ordered))
@@ -117,7 +128,8 @@ struct LibraryView: View {
                 RoundButton(name: "Lock now", icon: "lock-simple", action: lock)
             }
             heading(folder ?? "your files.", subtitle: "Only in this vault.")
-            chips(["All", "Photos", "Videos", "Favorites", "Other"], active: filter) { filter = $0 }
+            chips(["All", "Photos", "Videos", "Favorites", "Other", "Audio"] +
+                  (library.unavailable.isEmpty ? [] : ["Unavailable"]), active: filter) { filter = $0 }
                 .padding(.bottom, 6)
             if !children.isEmpty {
                 folderGrid(children, moving: false, parent: folder)
@@ -152,8 +164,9 @@ struct LibraryView: View {
     private var search: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let results = samples.filter { id in
+            if term.isEmpty { return true }
             let keywords = library.media[id]?.kind ?? fixture(id).keywords
-            return term.isEmpty || keywords.localizedCaseInsensitiveContains(term)
+            return keywords.localizedCaseInsensitiveContains(term)
                 || (!hideFilenames && library.displayName(id).localizedCaseInsensitiveContains(term))
         }
         return libraryPage {
@@ -169,7 +182,7 @@ struct LibraryView: View {
                 }
             }
             .padding(.horizontal, 16).frame(minHeight: 52).background(.white, in: Capsule())
-            chips(library.media.isEmpty ? ["Coast", "Blue", "Town", "Lemon"] : ["Photo", "Video", "File"]) { query = $0 }
+            chips(library.media.isEmpty ? ["Coast", "Blue", "Town", "Lemon"] : ["Photo", "Video", "Audio", "Document", "File"]) { query = $0 }
                 .padding(.top, 16).padding(.bottom, 27)
             if results.isEmpty {
                 VStack(spacing: 15) {
@@ -185,7 +198,8 @@ struct LibraryView: View {
     }
 
     private func grid(_ ids: [Int], scope: [Int], selecting: Bool = false) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
+        let favorites = library.favorites
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
             ForEach(ids, id: \.self) { id in
                 let selected = selection.contains(id)
                 Button {
@@ -204,6 +218,8 @@ struct LibraryView: View {
                                         .overlay { if selected { icon("check", 17) } }
                                         .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
                                         .frame(width: 25, height: 25)
+                                } else if library.hasUnavailablePart(id) {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
                                 } else if id == 3 {
                                     Text("0:24").font(.dm(10)).padding(4)
                                         .background(.black.opacity(0.55), in: .rect(cornerRadius: 5))
@@ -216,7 +232,8 @@ struct LibraryView: View {
                 }
                 .accessibilityLabel(library.displayName(id))
                 .accessibilityValue([library.media[id]?.kind ?? (id == 3 ? "Video poster" : "Photo"),
-                                     favorites.contains(id) ? "Favorite" : nil].compactMap { $0 }.joined(separator: ", "))
+                                     favorites.contains(id) ? "Favorite" : nil,
+                                     library.hasUnavailablePart(id) ? "Original unavailable" : nil].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityAddTraits(selecting && selected ? .isSelected : [])
             }
         }
@@ -226,6 +243,7 @@ struct LibraryView: View {
         let all = selection.count == ids.count
         return libraryPage {
             bar(hasBack: true) {
+                MoveToTrashButton(library: library, items: selection) { cover = nil }
                 chip(all ? "Clear" : "Select all", size: 15) { selection = all ? [] : Set(ids) }
             }
             heading("\(selection.count) selected.", face: selection.isEmpty ? "curious" : "happy")
@@ -397,6 +415,7 @@ private struct ItemViewer: View {
     let library: SampleLibrary
     @State var index: Int
     let back: () -> Void
+    let removed: () -> Void
     let export: (Int) -> Void
 
     @State private var notice = ""
@@ -423,7 +442,7 @@ private struct ItemViewer: View {
             Color.clear.aspectRatio(1, contentMode: .fit)
                 .overlay {
                     TabView(selection: $index) {
-                        ForEach(ids.indices, id: \.self) { position in
+                        ForEach(max(0, index - 1)..<min(ids.count, index + 2), id: \.self) { position in
                             MediaPreview(library: library, id: ids[position], viewing: position == index)
                                 .tag(position)
                         }
@@ -479,8 +498,15 @@ private struct ItemViewer: View {
                 tool("export", "Share") { export(item) }
                     .accessibilityIdentifier("export.viewer")
                     .accessibilityHint("Review the original before exporting to Files")
+                MoveToTrashButton(library: library, items: [item], done: removed)
             }
             .padding(5).background(.white, in: Capsule())
+            if library.hasUnavailablePart(item) {
+                Text(library.survivingPart(of: item) != nil ?
+                     "Part of this Live Photo is unavailable. Choose Share to review the remaining file." :
+                     "An original is missing or damaged. Keep earlier backups and recheck in Vault storage.")
+                    .font(.dm(14)).padding(.top, 12)
+            }
             if item == 3 {
                 Text("Video poster · preview only").font(.dm(14, .medium))
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -523,6 +549,135 @@ private struct ItemViewer: View {
                 Text(title).font(.dm(11, .medium))
             }
             .frame(maxWidth: .infinity, minHeight: 51).contentShape(Rectangle())
+        }
+    }
+}
+
+private struct MoveToTrashButton: View {
+    let library: SampleLibrary
+    let items: Set<Int>
+    let done: () -> Void
+    @State private var confirming = false
+    @State private var failed = false
+
+    var body: some View {
+        Button { confirming = true } label: {
+            VStack(spacing: 3) {
+                Image(systemName: "trash").font(.system(size: 19)).frame(height: 22)
+                Text("Delete").font(.dm(11, .medium))
+            }
+            .frame(maxWidth: .infinity, minHeight: 51)
+            .contentShape(Rectangle())
+        }
+        .disabled(items.isEmpty)
+        .accessibilityLabel("Move to Trash")
+        .accessibilityIdentifier("files.trash")
+        .alert(items.count == 1 ? "Move this item to Trash?" : "Move \(items.count) items to Trash?",
+               isPresented: $confirming) {
+            Button("Move to Trash", role: .destructive) {
+                Task {
+                    do { try await library.moveToTrash(items); done() }
+                    catch { failed = library.isUnlocked }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You can restore these items from Trash in this vault. New backups exclude them. Originals in Photos and Files stay where they are.")
+        }
+        .alert("Couldn’t move items to Trash", isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Check free space and try again.") }
+    }
+}
+
+private struct TrashView: View {
+    let library: SampleLibrary
+    let close: () -> Void
+    @State private var selection: Set<Int> = []
+    @State private var confirming = false
+    @State private var failed = false
+
+    var body: some View {
+        let items = library.catalog.samples.filter(library.trash.contains)
+        let all = selection.count == items.count
+        return libraryPage {
+            HStack {
+                RoundButton(name: "Back", icon: "caret-left", action: close)
+                Spacer()
+                if !items.isEmpty {
+                    chip(all ? "Clear" : "Select all") { selection = all ? [] : Set(items) }
+                }
+            }.padding(.bottom, 14)
+            heading("trash.", subtitle: items.isEmpty ? "Trash is empty." :
+                    "Items stay encrypted here until you restore or permanently delete them. They use vault space and are left out of new backups.")
+            if items.isEmpty {
+                Illustration(name: "file-search")
+            } else {
+                Text("\(items.count) in Trash · \(Int64(library.size(of: library.trash)), format: .byteCount(style: .file))")
+                    .font(.dm(14)).foregroundStyle(Color.secondaryInk)
+                LazyVStack(spacing: 4) {
+                    ForEach(items, id: \.self) { id in
+                        let selected = selection.contains(id)
+                        Button {
+                            if selected { selection.remove(id) } else { selection.insert(id) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                MediaPreview(library: library, id: id, compact: true)
+                                    .frame(width: 54, height: 54).clipShape(.rect(cornerRadius: 8))
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(library.displayName(id)).lineLimit(2).truncationMode(.middle)
+                                    Text(library.hasUnavailablePart(id) ? "Original unavailable" : library.displaySize(id))
+                                        .font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                                }
+                                Spacer()
+                                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            }
+                            .padding(12).background(.white, in: .rect(cornerRadius: 12))
+                        }
+                        .accessibilityIdentifier("trash.item.\(id)")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }.padding(.top, 14)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !items.isEmpty {
+                HStack {
+                    Button("Restore (\(selection.count))") { apply(permanent: false) }
+                        .accessibilityIdentifier("trash.restore")
+                    Spacer()
+                    Button("Delete forever", role: .destructive) { confirming = true }
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("trash.purge")
+                }
+                .buttonStyle(.plain).font(.dm(16, .semibold))
+                .disabled(selection.isEmpty || library.saving)
+                .opacity(selection.isEmpty ? 0.4 : 1)
+                .frame(maxWidth: 520, minHeight: 48).padding(.horizontal, 20).padding(.vertical, 8)
+                .background(.regularMaterial)
+            }
+        }
+        .alert("Permanently delete \(selection.count) selected?", isPresented: $confirming) {
+            Button("Delete permanently", role: .destructive) { apply(permanent: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This removes \(Int64(library.size(of: selection)), format: .byteCount(style: .file)) from this vault, including any Live Photo motion. This can’t be undone. Existing backups, exports and source files are unchanged.")
+        }
+        .alert("Couldn’t update Trash", isPresented: $failed) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Check free space and try again.") }
+    }
+
+    private func apply(permanent: Bool) {
+        let chosen = selection
+        Task {
+            do {
+                if permanent { try await library.deletePermanently(chosen) }
+                else { try await library.restore(chosen) }
+                selection = []
+                if library.trash.isEmpty { close() }
+            } catch { failed = library.isUnlocked }
         }
     }
 }

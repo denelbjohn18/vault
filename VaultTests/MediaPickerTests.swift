@@ -51,14 +51,24 @@ struct MediaPickerTests {
         #expect(movie.reviewLabels(index: 0, hideFilenames: true).motion == nil)
     }
 
-    @Test func livePhotoRequiresTwoFreeSlotsBeforeLoading() async {
+    @Test func livePhotoRequiresOneFreeItemBeforeLoading() async {
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.livePhoto.identifier, visibility: .all) { done in
             Issue.record("Should reject a full batch before loading a resource")
             done(nil, StoreError.unavailable)
             return nil
         }
-        await #expect(throws: StoreError.tooLarge) { try await MediaSelection.photos([provider]).prepare(limit: 1) }
+        await #expect(throws: StoreError.tooLarge) { try await MediaSelection.photos([provider]).prepare(limit: 0) }
+    }
+
+    @Test func playbackAllowsLocalMediaAndRejectsPlaylistsAndDocuments() {
+        for type: UTType in [.quickTimeMovie, .mpeg4Movie, .mp3, .wav, .mpeg4Audio] {
+            let media = MediaMetadata(name: "Test", typeIdentifier: type.identifier)
+            #expect(media.playbackType == type)
+        }
+        for identifier in ["public.m3u-playlist", "com.apple.m3u8-playlist", "public.url", "com.adobe.pdf", "public.data"] {
+            #expect(MediaMetadata(name: "File", typeIdentifier: identifier).playbackType == nil)
+        }
     }
 
     @Test func movieWinsOverStillPreviewAndUsesDeliveredExtension() async throws {

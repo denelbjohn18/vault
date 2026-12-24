@@ -4,7 +4,13 @@ Phase 3 evidence is recorded here. See [Phase 4 portable backups](portable-backu
 
 **Decision — keep personal media disabled.** This is an internal implementation review of the offline preview. It covers local reads, publication, interruption, migration and the setup clipboard. It does not certify the format, backups, distribution or interoperability with another app. The [original architecture review](security-architecture.md) and [release gates](../storage.md#release-gates) remain relevant.
 
-## What changed
+## Current library format
+
+The table below describes the earlier Phase 3 snapshot. [OfflineStore](../../Vault/OfflineStore.swift) still reads the inline and version 2 snapshots. Version 2 opens without rewriting the slot. A successful write publishes a verified version 3 snapshot with prefix `56 4c 54 03`. The new prefix prevents an older app from ignoring Trash and exposing those items. The header, access routes and existing encrypted originals are unchanged. Older apps cannot open a rewritten slot. Keep a verified pre-upgrade backup for rollback.
+
+Version 3 allows a 16 MiB catalog and a 24 MiB total slot, including up to 20,000 descriptors for at most 10,000 items. Each motion file must belong to one visible or trashed still. Purging marks only authenticated revisions of selected Trash items as pending before publication. Reconciliation removes a marked original only when the published snapshot no longer references it. An interruption before publication keeps the old originals. An interruption after publication leaves cleanup for a later authenticated open. Unmarked objects and sibling vaults are untouched. Filesystem cleanup cannot guarantee physical erasure.
+
+## Original Phase 3 implementation
 
 [OfflineStore](../../Vault/OfflineStore.swift) owns the keys and session. The UI receives a revocable handle, catalog and lengths. [SampleLibrary](../../Vault/SampleLibrary.swift) imports only the twelve bundled PNGs. Gallery cells request their own originals. Export checks the entire selection before presenting Files. It can still hold all selected PNGs in memory. Video playback and large-file export need separate consumers of the range API.
 

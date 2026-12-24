@@ -5,8 +5,8 @@ import Foundation
 enum StreamingBackup {
     private static let overhead = 60 // VaultCrypto salt, nonce and tag.
     private static let chunkSize = UInt64(StreamResource.chunkSize)
-    private static let itemLimit = 128
-    private static let catalogLimit = 16 * 1024 * 1024
+    private static let itemLimit = LibraryCatalog.resourceLimit
+    private static let catalogLimit = LibraryCatalog.catalogLimit
 
     private static func prefix(_ id: UUID) -> Data {
         Data(id.uuidString.utf8) + Data([0x56, 0x42, 0x4b, 2])
@@ -147,7 +147,7 @@ enum StreamingBackup {
             previous = item
             lengths[item] = length
             offsets[item] = end
-            // The 128-item and 256 GiB per-item limits keep the sum below 2^46 bytes.
+            // 20,000 resources at up to 256 GiB plus chunk overhead stay below 2^53 bytes.
             end += length + ((length + chunkSize - 1) / chunkSize) * UInt64(overhead)
         }
         guard manifest.count <= catalogLimit, try input.seekToEnd() == end else { throw BackupError.damaged }

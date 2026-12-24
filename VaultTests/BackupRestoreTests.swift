@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Security
 import Testing
 @testable import Vault
@@ -174,6 +175,166 @@ struct BackupRestoreTests {
         #expect(try Data(contentsOf: exported.urls[1]) == motion)
     }
 
+    @Test @MainActor func checkIsolatesDamageAndOffersOnlyAnIntactLivePhotoPart() async throws {
+        defer { source.cleanup() }
+        let store = source.launch()
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(LibraryCatalog()))
+        let library = try SampleLibrary(store: store, opened: opened)
+        let staging = try MediaStaging()
+        let still = try staging.copy(.legacy(Data([10, 11])), metadata: .init(name: "Still.jpg", typeIdentifier: "public.jpeg"))
+        let movie = try staging.copy(.legacy(Data([12])), metadata: .init(name: "Clip.mov", typeIdentifier: "com.apple.quicktime-movie"))
+        try await library.importMedia([still.paired(with: movie)], to: nil)
+        let saved = try source.files()
+        let motion = try #require(saved.first { $0.value.count == 17 })
+        let photo = try #require(saved.first { $0.value.count == 18 })
+        try Data(count: 17).write(to: source.root.appending(path: motion.key))
+        try await library.checkOriginals()
+        #expect(library.unavailable == [14] && library.survivingPart(of: 13) == 13)
+        let review = ExportSession()
+        review.review([13], originals: [:], in: library)
+        #expect(review.files.map(\.id) == [13])
+        let exported = try await OriginalExport.prepare(review.files, library: library)
+        defer { exported.discard() }
+        #expect(try Data(contentsOf: exported.urls[0]) == Data([10, 11]))
+        try FileManager.default.removeItem(at: source.root.appending(path: photo.key))
+        try await library.checkOriginals()
+        #expect(library.survivingPart(of: 13) == nil)
+        try motion.value.write(to: source.root.appending(path: motion.key))
+        try await library.checkOriginals()
+        #expect(library.survivingPart(of: 13) == 14)
+        review.review([13], originals: [:], in: library)
+        #expect(review.files.map(\.id) == [14])
+        try await library.moveToTrash([13])
+        review.review([13], originals: [:], in: library)
+        #expect(review.files.isEmpty && review.outcome == .unavailable)
+        #expect(library.survivingPart(of: 13) == nil)
+        store.lock()
+        await #expect(throws: StoreError.locked) { try await library.checkOriginals() }
+    }
+
+    @Test @MainActor func pdfPreviewIsBoundedAndLeavesOriginalUntouched() async throws {
+        defer { source.cleanup() }
+        let store = source.launch()
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(LibraryCatalog()))
+        let library = try SampleLibrary(store: store, opened: opened)
+        let pdf = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 300, height: 600)).pdfData { renderer in
+            renderer.beginPage()
+            renderer.fill(CGRect(x: 15, y: 20, width: 40, height: 50))
+        }
+        let staging = try MediaStaging()
+        let info = MediaMetadata(name: "Example.pdf", typeIdentifier: "com.adobe.pdf")
+        let good = try staging.copy(.legacy(pdf), metadata: info)
+        let bad = try staging.copy(.legacy(Data([1, 2])), metadata: info)
+        try await library.importMedia([good, bad], to: nil)
+        let image = try await PreviewDecoder.shared.preview(library: library, id: 13, length: good.length, viewing: true, pdf: true)
+        #expect(image?.width == 768 && image?.height == 1536)
+        let missing = try await PreviewDecoder.shared.preview(library: library, id: 14, length: 2, viewing: true, pdf: true)
+        #expect(missing == nil)
+        #expect(try await library.read(13, range: 0..<good.length) == pdf)
+        store.lock()
+        await #expect(throws: StoreError.locked) {
+            try await PreviewDecoder.shared.preview(library: library, id: 13, length: good.length, viewing: true, pdf: true)
+        }
+    }
+
+    @Test @MainActor func trashKeepsPairAndMembershipButLeavesNewBackups() async throws {
+        defer { source.cleanup(); target.cleanup() }
+        let store = source.launch()
+        let empty = LibraryCatalog(folders: ["Trip": []])
+        let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(empty))
+        let library = try SampleLibrary(store: store, opened: opened)
+        let staging = try MediaStaging()
+        let still = try staging.copy(.legacy(Data([10, 11])), metadata: .init(name: "Private.jpg", typeIdentifier: "public.jpeg"))
+        let movie = try staging.copy(.legacy(Data([12])), metadata: .init(name: "Motion.mov", typeIdentifier: "com.apple.quicktime-movie"))
+        try await library.add([1, 2], to: "Trip")
+        try await library.importMedia([still.paired(with: movie)], to: "Trip")
+        #expect(library.remainingCapacity == 9_997)
+        #expect(await library.change { $0.favorites = [2, 13] })
+        let original = library.catalog
+        let older = try await library.makeBackup(words: words)
+        await #expect(throws: StoreError.corrupt) { try await library.moveToTrash([14]) }
+        await #expect(throws: StoreError.corrupt) { try await library.deletePermanently([1]) }
+        try await library.moveToTrash([2, 13])
+        #expect(library.samples == [1] && library.favorites.isEmpty)
+        #expect(library.size(of: [13]) == 3 && library.remainingCapacity == 9_997)
+        let backup = try await library.makeBackup(words: words)
+        let fresh = target.launch()
+        let restored = try SampleLibrary(store: fresh, opened: await fresh.restore(backup, words: words, newPattern: replacement))
+        #expect(restored.samples == [1] && restored.trash.isEmpty)
+        #expect(restored.folders["Trip"] == [1] && restored.media.isEmpty && restored.favorites.isEmpty)
+        #expect(Set(restored.lengths.keys) == [1])
+        store.lock()
+        library.clear()
+        let next = try SampleLibrary(store: store, opened: await store.unlock(pattern: pattern))
+        #expect(next.trash == [2, 13] && next.samples == [1])
+        try await next.restore([2])
+        try await next.restore([13])
+        #expect(next.catalog == original)
+        try await next.moveToTrash([2, 13])
+        try await next.deletePermanently([13])
+        #expect(next.remainingCapacity == 9_998 && next.trash == [2])
+        #expect(next.media.isEmpty && next.folders["Trip"] == [1, 2])
+        #expect(try source.files().keys.filter { $0.contains(".objects/") }.count == 2)
+        try await next.restore([2])
+        #expect(next.favorites == [2])
+        let reader = try older.reader(words: words, check: {})
+        #expect(try reader.read(14, offset: 0, count: 1) == Data([12]))
+        #expect(try movie.read(offset: 0, count: 1) == Data([12]))
+    }
+
+    @Test @MainActor func interruptedPurgeKeepsOldCatalogAndReclaimsOnlyPublishedRemovals() async throws {
+        defer { source.cleanup() }
+        let store = source.launch()
+        let empty = try PropertyListEncoder().encode(LibraryCatalog())
+        let sibling = try await store.create(pattern: replacement, words: otherWords, catalog: empty)
+        try await SampleLibrary(store: store, opened: sibling).add([1], to: nil)
+        let originalSibling = try source.files()
+        let opened = try await store.create(pattern: pattern, words: words, catalog: empty)
+        let library = try SampleLibrary(store: store, opened: opened)
+        try await library.add([1, 2], to: nil)
+        try await library.moveToTrash([1, 2])
+        let previous = try source.files()
+        await #expect(throws: StoreError.locked) {
+            try await store.purge(handle: opened.handle, items: [1, 2]) { store.lock() }
+        }
+        let pending = try source.files().keys.filter { $0.hasSuffix(".pending") }
+        #expect(pending.count == 2)
+        let next = try SampleLibrary(store: store, opened: await store.unlock(pattern: pattern))
+        #expect(try source.files() == previous)
+        try await next.deletePermanently([1])
+        let saved = try source.files()
+        let removed = try #require(previous.keys.first { saved[$0] == nil && $0.contains(".objects/") })
+        // Replay an interruption after catalog replacement and before unlink.
+        try previous[removed]?.write(to: source.root.appending(path: removed))
+        try Data().write(to: source.root.appending(path: removed + ".pending"))
+        store.lock()
+        let reopened = try SampleLibrary(store: store, opened: await store.unlock(pattern: pattern))
+        #expect(try source.files() == saved)
+        #expect(reopened.trash == [2] && reopened.lengths[1] == nil)
+        try await reopened.restore([2])
+        #expect(try await reopened.original(2) == Data(contentsOf: sample(2)))
+        let final = try source.files()
+        for (name, bytes) in originalSibling { #expect(final[name] == bytes) }
+        await #expect(throws: StoreError.locked) { try await next.restore([2]) }
+    }
+
+    @Test func tenThousandLivePhotosFitAndInvalidTrashIsRejected() throws {
+        var catalog = LibraryCatalog(media: [:])
+        for index in 0..<10_000 {
+            let id = 13 + 2 * index
+            catalog.samples.append(id)
+            catalog.media?[id] = .init(name: "Still.jpg", typeIdentifier: "public.jpeg", motionID: id + 1)
+            catalog.media?[id + 1] = .init(name: "Motion.mov", typeIdentifier: "com.apple.quicktime-movie")
+        }
+        let resources = Set(13...20_012)
+        try catalog.validate(resourceIDs: resources)
+        catalog.trash = [14]
+        #expect(throws: StoreError.corrupt) { try catalog.validate(resourceIDs: resources) }
+        catalog.trash = nil
+        catalog.samples.append(1)
+        #expect(throws: StoreError.tooLarge) { try catalog.validate(resourceIDs: resources.union([1])) }
+    }
+
     @Test @MainActor func fullVaultRejectsOverflowAndRestoresEveryOriginal() async throws {
         defer { source.cleanup(); target.cleanup() }
         let store = source.launch()
@@ -181,17 +342,24 @@ struct BackupRestoreTests {
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
         let library = try SampleLibrary(store: store, opened: opened)
         let stage = try MediaStaging()
+        #expect(LibraryCatalog.itemLimit == 10_000)
+        let start = ContinuousClock.now
         let originals = (0..<LibraryCatalog.itemLimit).map { Data("File \($0)".utf8) }
         let files = try originals.enumerated().map { index, bytes in
             try stage.copy(.legacy(bytes), metadata: .init(name: "Entry-\(index).txt", typeIdentifier: "public.plain-text"))
         }
         try await library.importMedia(files, to: "Practice")
         try #require(library.lengths.count == LibraryCatalog.itemLimit)
+        let imported = ContinuousClock.now
+        print("Capacity import including staging: \(start.duration(to: imported))")
         let before = try source.files()
         await #expect(throws: StoreError.tooLarge) { try await library.importMedia([files[0]], to: nil) }
         #expect(try source.files() == before)
         let expected = library.catalog
+        let saving = ContinuousClock.now
         let archive = try await library.makeBackup(words: words)
+        let saved = ContinuousClock.now
+        print("Capacity backup: \(saving.duration(to: saved))")
         store.lock()
         library.clear()
 
@@ -200,13 +368,18 @@ struct BackupRestoreTests {
         _ = try await fresh.restore(file, words: words, newPattern: replacement)
         fresh.lock()
         let relaunched = target.launch()
+        let unlocking = ContinuousClock.now
+        print("Capacity restore: \(saved.duration(to: unlocking))")
         let restored = try SampleLibrary(store: relaunched, opened: await relaunched.unlock(pattern: replacement))
+        let verified = ContinuousClock.now
+        print("Capacity unlock: \(unlocking.duration(to: verified))")
         #expect(restored.catalog == expected)
         let ids = try #require(restored.folders["Practice"])
         try #require(ids.count == originals.count)
         for (id, original) in zip(ids, originals) {
             #expect(try await restored.read(id, range: 0..<UInt64(original.count)) == original)
         }
+        print("Capacity all individual reads: \(verified.duration(to: .now))")
     }
 
     @Test @MainActor func invalidHierarchyAndOversizedPairsLeaveVaultIntact() async throws {
@@ -222,7 +395,7 @@ struct BackupRestoreTests {
         let before = try source.files()
         let bad = FolderImport(paths: ["Day", "Day/Missing/Child"], files: [still], parents: ["Day"])
         await #expect(throws: StoreError.corrupt) { try await library.importFolder(bad, to: "Old") }
-        let oversized = Array(repeating: pair, count: LibraryCatalog.itemLimit / 2 + 1)
+        let oversized = Array(repeating: pair, count: LibraryCatalog.itemLimit + 1)
         await #expect(throws: StoreError.tooLarge) { try await library.importMedia(oversized, to: "Old") }
         #expect(try source.files() == before)
         #expect(library.catalog == initial)
@@ -333,12 +506,19 @@ struct BackupRestoreTests {
         let saved = try source.files()
         let empty = try #require(saved.keys.first { $0.contains(".objects/") && saved[$0]?.isEmpty == true })
         try FileManager.default.removeItem(at: source.root.appending(path: empty))
+        try await library.checkOriginals()
+        #expect(library.unavailable == [13] && library.hasUnavailablePart(13))
         await #expect(throws: StoreError.unavailable) { try await library.makeBackup(words: self.words) }
         let review = ExportSession()
         review.review([13], originals: [:], media: library.media) { library.isUnlocked }
         review.confirm(library: library)
         await review.preparing?.value
         #expect(review.export == nil && review.outcome == .failed)
+        try await library.moveToTrash([13])
+        let backup = try await library.makeBackup(words: words)
+        #expect(try await backup.rehearse(words: words) == .empty)
+        try await library.deletePermanently([13])
+        #expect(library.lengths.isEmpty && library.unavailable.isEmpty)
     }
 
     @Test func freshInstallationReencryptsOriginalsAndResetsPreview() async throws {

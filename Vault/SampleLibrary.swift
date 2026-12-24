@@ -2,7 +2,9 @@ import Foundation
 import Observation
 
 struct LibraryCatalog: Codable, Equatable {
-    static let itemLimit = 128
+    static let itemLimit = 10_000
+    static let resourceLimit = itemLimit * 2  // A Live Photo has two encrypted originals.
+    static let catalogLimit = 16 * 1024 * 1024
     static let folderLimit = 256
     static let folderNameLimit = 1024
     var samples: [Int] = []
@@ -15,6 +17,31 @@ struct LibraryCatalog: Codable, Equatable {
 
     // Old folder titles may contain slashes. Only explicit parent links create a hierarchy.
     var folderParents: [String: String]?
+
+    // Membership, ordering and favorites survive until the user permanently deletes an item.
+    var trash: Set<Int>?
+
+    var activeItems: [Int] {
+        guard let trash, !trash.isEmpty else { return samples }
+        return samples.filter { !trash.contains($0) }
+    }
+
+    func resources(for items: Set<Int>) -> Set<Int> {
+        items.union(items.compactMap { media?[$0]?.motionID })
+    }
+
+    mutating func purge(_ items: Set<Int>) throws -> Set<Int> {
+        guard !items.isEmpty, items.isSubset(of: trash ?? []) else { throw StoreError.corrupt }
+        let removed = resources(for: items)
+        samples.removeAll(where: items.contains)
+        favorites.subtract(items)
+        folders = folders.mapValues { $0.filter { !items.contains($0) } }
+        for id in removed { media?.removeValue(forKey: id) }
+        if media?.isEmpty == true { media = nil }
+        trash?.subtract(items)
+        if trash?.isEmpty == true { trash = nil }
+        return removed
+    }
 
     func children(of parent: String?) -> [String] {
         folders.keys.filter { folderParents?[$0] == parent }.sorted()
@@ -30,7 +57,8 @@ struct LibraryCatalog: Codable, Equatable {
     func validate(resourceIDs: Set<Int>) throws {
         let ids = Set(samples)
         let imported = media ?? [:]
-        guard resourceIDs.count <= Self.itemLimit, samples.count <= Self.itemLimit, imported.count <= Self.itemLimit
+        guard resourceIDs.count <= Self.resourceLimit, samples.count <= Self.itemLimit,
+              imported.count <= Self.resourceLimit
         else { throw StoreError.tooLarge }
         for (child, parent) in folderParents ?? [:] {
             guard folders[child] != nil, folders[parent] != nil, Self.parentPath(child) == parent,
@@ -45,8 +73,8 @@ struct LibraryCatalog: Codable, Equatable {
             else { throw StoreError.corrupt }
         }
         let filed = folders.values.flatMap { $0 }
-        guard ids.count == samples.count, ids.union(motions) == resourceIDs,
-              resourceIDs.allSatisfy({ (1...Self.itemLimit + 12).contains($0) }),
+        guard ids.count == samples.count, (trash ?? []).isSubset(of: ids), ids.union(motions) == resourceIDs,
+              resourceIDs.allSatisfy({ (1...Self.resourceLimit + 12).contains($0) }),
               Set(imported.keys) == resourceIDs.filter({ $0 > 12 }), imported.values.allSatisfy(\.valid),
               favorites.isSubset(of: ids), Set(filed).isSubset(of: ids),
               Set(filed).count == filed.count, !folders.keys.contains("")
@@ -60,13 +88,21 @@ final class SampleLibrary {
     private let handle: VaultHandle
     private(set) var catalog: LibraryCatalog
     private(set) var lengths: [Int: UInt64]
+    private(set) var unavailable: Set<Int> = []
     private(set) var saving = false
     private(set) var writeFailed = false
 
-    var samples: [Int] { catalog.samples }
+    var samples: [Int] { catalog.activeItems }
+    var trash: Set<Int> { catalog.trash ?? [] }
+    var remainingCapacity: Int { max(0, LibraryCatalog.itemLimit - catalog.samples.count) }
+
+    func size(of items: Set<Int>) -> UInt64 {
+        catalog.resources(for: items).reduce(0) { $0 + (lengths[$1] ?? 0) }
+    }
+
     var media: [Int: MediaMetadata] { catalog.media ?? [:] }
     var folders: [String: [Int]] { catalog.folders }
-    var favorites: Set<Int> { catalog.favorites }
+    var favorites: Set<Int> { catalog.favorites.subtracting(trash) }
     var hideFilenames: Bool { catalog.hideFilenames || !isUnlocked }
 
     init(store: OfflineStore, opened: OpenedVault) throws {
@@ -95,6 +131,7 @@ final class SampleLibrary {
 
     func clear() {
         lengths = [:]
+        unavailable = []
         catalog = LibraryCatalog()
     }
 
@@ -111,6 +148,7 @@ final class SampleLibrary {
     func add(_ ids: [Int], to folder: String?) async throws {
         var newCatalog = catalog
         var sources: [Int: URL] = [:]
+        guard ids.count <= remainingCapacity else { throw StoreError.tooLarge }
         guard folder.map({ folders[$0] != nil }) ?? true, !ids.isEmpty else { throw StoreError.corrupt }
         for id in ids {
             guard (1...12).contains(id), lengths[id] == nil, sources[id] == nil,
@@ -149,7 +187,7 @@ final class SampleLibrary {
     }
 
     private func save(_ sources: [MediaSource], in destinations: [String?], catalog: LibraryCatalog) async throws {
-        guard lengths.count + sources.count + sources.compactMap(\.motion).count <= LibraryCatalog.itemLimit
+        guard sources.count <= remainingCapacity
         else { throw StoreError.tooLarge }
         var next = catalog
         var metadata = media
@@ -172,6 +210,51 @@ final class SampleLibrary {
         }
         if !metadata.isEmpty { next.media = metadata }
         try await commit(next, staged: staged)
+    }
+
+    func checkOriginals() async throws {
+        guard !saving, isUnlocked else { throw StoreError.locked }
+        saving = true
+        defer { saving = false }
+        let damaged = try await store.checkOriginals(handle: handle)
+        guard isUnlocked, !Task.isCancelled else { throw StoreError.locked }
+        unavailable = damaged
+    }
+
+    func hasUnavailablePart(_ id: Int) -> Bool {
+        unavailable.contains(id) || media[id]?.motionID.map(unavailable.contains) == true
+    }
+
+    func survivingPart(of id: Int) -> Int? {
+        guard isUnlocked, !trash.contains(id), let motion = media[id]?.motionID,
+              unavailable.contains(id) != unavailable.contains(motion) else { return nil }
+        return unavailable.contains(id) ? motion : id
+    }
+
+    func moveToTrash(_ items: Set<Int>) async throws {
+        guard !items.isEmpty, items.isSubset(of: Set(samples)) else { throw StoreError.corrupt }
+        var next = catalog
+        next.trash = trash.union(items)
+        try await commit(next)
+    }
+
+    func restore(_ items: Set<Int>) async throws {
+        guard !items.isEmpty, items.isSubset(of: trash) else { throw StoreError.corrupt }
+        var next = catalog
+        let remaining = trash.subtracting(items)
+        next.trash = remaining.isEmpty ? nil : remaining
+        try await commit(next)
+    }
+
+    func deletePermanently(_ items: Set<Int>) async throws {
+        guard !saving, isUnlocked else { throw StoreError.locked }
+        saving = true
+        defer { saving = false }
+        let saved = try await store.purge(handle: handle, items: items)
+        guard isUnlocked else { throw StoreError.locked }
+        catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: saved.catalog)
+        lengths = saved.lengths
+        unavailable.formIntersection(lengths.keys)
     }
 
     @discardableResult

@@ -51,6 +51,47 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Poppy field"].exists)
     }
 
+    func testTrashRestoreAndConfirmedBatchDeletion() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tap("Poppy field")
+        tap("files.trash")
+        tap("Cancel")
+        tap("files.trash")
+        app.alerts.buttons["Move to Trash"].tap()
+        tap("Trash")
+        expectText("trash.")
+        tap("trash.item.10")
+        tap("trash.restore")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
+        tap("Settings")
+        tap("Vault storage")
+        tap("storage.check")
+        expectText("All originals verified.")
+        tap("Done")
+        tap("Files")
+        tap("Select")
+        tap("Select all")
+        tap("files.trash")
+        app.alerts.buttons["Move to Trash"].tap()
+        tap("Trash")
+        tap("Select all")
+        tap("trash.purge")
+        tap("Cancel")
+        XCTAssertTrue(app.buttons["trash.item.10"].exists && app.buttons["trash.item.11"].exists)
+        tap("trash.purge")
+        tap("Delete permanently")
+        expectText("your files.")
+        tap("Trash")
+        expectText("Trash is empty.")
+        tap("Back")
+        tap("Lock now")
+        enter(pattern, submit: "Unlock")
+        expectText("your files.")
+        XCTAssertFalse(app.buttons["Poppy field"].exists || app.buttons["Through the arch"].exists)
+    }
+
     func testRecoveryCopyAndRegeneration() {
         beginSetup()
         enter(pattern, submit: "Confirm pattern")
@@ -139,9 +180,8 @@ final class VaultUITests: XCTestCase {
     }
     #endif
 
-    #if VAULT_FOLDER_REHEARSAL && targetEnvironment(simulator)
-    // Seed local Files with Trip/Bars.mp4, Trip/Day/Coast.png and Trip/Day/Empty.
-    func testImportLocalFolder() {
+    #if (VAULT_FOLDER_REHEARSAL || VAULT_SCALE_REHEARSAL) && targetEnvironment(simulator)
+    private func chooseLocalTripFolder() {
         beginSetup()
         openFirstImport()
         tap("import.folder")
@@ -157,6 +197,49 @@ final class VaultUITests: XCTestCase {
         let open = app.navigationBars.buttons["Open"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         open.tap()
+    }
+    #endif
+
+    #if VAULT_SCALE_REHEARSAL && targetEnvironment(simulator)
+    // Use a fresh simulator with the synthetic Trip folder described in offline-release.md.
+    func testLargeLibraryThroughFiles() {
+        chooseLocalTripFolder()
+        let commit = app.buttons["import.commit"]
+        XCTAssertTrue(commit.waitForExistence(timeout: 90))
+        expectText("10000 items from a folder")
+        commit.tap()
+        XCTAssertTrue(app.buttons["import.viewFiles"].waitForExistence(timeout: 90))
+        tap("import.viewFiles")
+        tap("Files")
+        expectText("Imported")
+        XCTAssertTrue(app.buttons["Entry-0000.txt"].waitForExistence(timeout: 12))
+        app.swipeUp()
+        app.swipeDown()
+        tap("Search")
+        let search = app.textFields["Search this vault"]
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        search.tap()
+        search.typeText("9999")
+        tap("Entry-9999.txt")
+        expectText("Text preview")
+        expectText("Synthetic entry 9999")
+        tap("Back")
+        tap("Back")
+        tap("Lock now")
+        enter(pattern, submit: "Unlock")
+        expectText("Imported")
+        tap("Settings")
+        tap("Vault storage")
+        let capacity = app.descendants(matching: .any)["storage.capacity"].firstMatch
+        XCTAssertTrue(capacity.waitForExistence(timeout: 12))
+        XCTAssertEqual(capacity.value as? String, "\(10_000.formatted()) of \(10_000.formatted())")
+    }
+    #endif
+
+    #if VAULT_FOLDER_REHEARSAL && targetEnvironment(simulator)
+    // Seed local Files with Trip/Bars.mp4, Trip/Day/Coast.png and Trip/Day/Empty.
+    func testImportLocalFolder() {
+        chooseLocalTripFolder()
         expectText("2 items from a folder")
         tap("import.commit")
         tap("import.viewFiles")

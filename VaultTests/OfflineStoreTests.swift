@@ -406,7 +406,8 @@ struct OfflineStoreTests {
         for (id, source) in inputs { #expect(try Data(contentsOf: source) == Data([UInt8(id)])) }
     }
 
-    @Test func phaseTwoMigrationPreservesEnvelopesAndBothAccessRoutes() async throws {
+    @Test(arguments: [false, true])
+    func olderSlotsPreserveEnvelopesAndBothAccessRoutes(streamed: Bool) async throws {
         defer { cleanup() }
         // The previous format was a single authenticated property list with inline payloads.
         struct Legacy: Encodable {
@@ -414,9 +415,24 @@ struct OfflineStoreTests {
             let resources: [Int: Data]
         }
         let resources = [1: Data([0]), 2: Data(repeating: 7, count: StreamResource.chunkSize + 3)]
-        let payload = try PropertyListEncoder().encode(Legacy(catalog: catalog, resources: resources))
-        let device = try InstallationSalt(service: service).read(allowEnrollment: true)
         let id = UUID()
+        let payload: Data
+        if streamed {
+            struct PriorSnapshot: Encodable {
+                let catalog: Data
+                let objects: [Int: StreamResource]
+            }
+            let files = StorageFiles(root: root)
+            var objects: [Int: StreamResource] = [:]
+            for (item, data) in resources {
+                objects[item] = try files.stage(vault: id, id: item, input: .legacy(data), check: {})
+            }
+            let previous = PriorSnapshot(catalog: catalog, objects: objects)
+            payload = try Data([0x56, 0x4c, 0x54, 2]) + PropertyListEncoder().encode(previous)
+        } else {
+            payload = try PropertyListEncoder().encode(Legacy(catalog: catalog, resources: resources))
+        }
+        let device = try InstallationSalt(service: service).read(allowEnrollment: true)
         let salt = try VaultCrypto.random(16)
         let keys = try VaultCrypto.random(64)
         let prefix = Data([1]) + Data(id.uuidString.utf8) + salt
@@ -438,7 +454,19 @@ struct OfflineStoreTests {
         #expect(try Data(contentsOf: slot) == bytes)
         let reopened = try await store.unlock(pattern: pattern)
         try await verify(resources, in: store, using: reopened)
+        if streamed {
+            #expect(try Data(contentsOf: slot) == bytes)
+            await #expect(throws: StoreError.locked) {
+                try await store.save(handle: reopened.handle, catalog: catalog) { step in
+                    if step == .catalogVerified { store.lock() }
+                }
+            }
+            #expect(try Data(contentsOf: slot) == bytes)
+            let retry = try await store.unlock(pattern: pattern)
+            try await store.save(handle: retry.handle, catalog: catalog)
+        }
         let migrated = try Data(contentsOf: slot)
+        #expect(migrated != bytes)
         #expect(migrated.starts(with: header) && migrated.count < 4096)
         let revisions = try Set(objects())
         #expect(revisions.count == 2)

@@ -23,6 +23,7 @@ struct SampleImportView: View {
     @State private var pickingFiles = false
     @State private var takingPhoto = false
     @State private var cameraFailure: String?
+    @State private var folderProgress: String?
     @State private var tree: FolderImport?
     @State private var request: Source?
     @State private var media: [MediaSource] = []
@@ -33,11 +34,11 @@ struct SampleImportView: View {
     @State private var failure: String?
 
     private var available: [Int] {
-        samples.filter { !library.samples.contains($0) }
+        samples.filter { library.lengths[$0] == nil }
     }
 
     private var capacity: Int {
-        max(0, LibraryCatalog.itemLimit - library.lengths.count)
+        library.remainingCapacity
     }
 
     private var folderRoot: String? {
@@ -65,12 +66,19 @@ struct SampleImportView: View {
     private func prepare(_ selection: MediaSelection, from origin: Source) {
         guard request == origin, task == nil else { return }
         request = nil
+        folderProgress = nil
         task = Task {
             defer { task = nil }
             do {
                 if origin == .folder {
                     guard case .files(let urls) = selection, urls.count == 1 else { throw StoreError.unavailable }
-                    let prepared = try await FolderImport.prepare(urls[0], limit: capacity)
+                    let prepared = try await FolderImport.prepare(urls[0], limit: capacity) { count, total in
+                        Task { @MainActor in
+                            guard task != nil, step == .add else { return }
+                            folderProgress = total.map { "Preparing \(count) of \($0) files…" }
+                                ?? "Checking folder · \(count) files found…"
+                        }
+                    }
                     try Task.checkCancellation()
                     _ = try prepared.destinations(in: Set(folders), under: nil)
                     tree = prepared
@@ -79,7 +87,7 @@ struct SampleImportView: View {
                     let sources = try await selection.prepare(limit: capacity)
                     try Task.checkCancellation()
                     guard !sources.isEmpty else { return }
-                    guard sources.count + sources.compactMap(\.motion).count <= capacity else { throw StoreError.tooLarge }
+                    guard sources.count <= capacity else { throw StoreError.tooLarge }
                     media = sources
                 }
                 source = origin
@@ -94,7 +102,7 @@ struct SampleImportView: View {
                     case .photos: "A Live Photo uses two files, each up to \(LivePhotoImport.partLimit >> 20) MiB."
                     default: "Each file must be \(size) GiB or smaller."
                     }
-                    failure = "Room for \(capacity) more files. \(limits)"
+                    failure = "Room for \(capacity) more items. \(limits)"
                 } else {
                     failure = switch origin {
                     case .folder: "Choose a downloaded folder without links, packages or inaccessible files. Nothing was added."
@@ -153,7 +161,7 @@ struct SampleImportView: View {
         .overlay {
             if task != nil {
                 VStack(spacing: 12) {
-                    ProgressView(step == .add ? "Preparing files for review…" : "Saving and verifying files…")
+                    ProgressView(step == .add ? folderProgress ?? "Preparing files for review…" : "Saving and verifying files…")
                     Button("Cancel import") { task?.cancel() }.frame(minHeight: 44)
                 }
                 .padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
@@ -272,9 +280,9 @@ struct SampleImportView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22))
         .padding(.top, 4)
         if capacity == 0 {
-            caption("This vault has reached its limit of \(LibraryCatalog.itemLimit) files.")
+            caption("This vault holds \(LibraryCatalog.itemLimit) items. Permanently delete items from Trash to free space.")
         } else {
-            caption("Use replaceable copies. Choose downloaded items to stay offline. Photos and Files may fetch cloud items. Live Photos use two files.")
+            caption("Use replaceable copies. Choose downloaded items to stay offline. Photos and Files may fetch cloud items. Each Live Photo counts as one item and keeps both files.")
         }
 
         Text("Practice import").font(.dm(17, .bold)).padding(.vertical, 18)
@@ -387,7 +395,7 @@ struct SampleImportView: View {
         if source == .practice {
             grid(reviewing)
         } else {
-            VStack(spacing: 2) {
+            ReviewList(count: media.count) {
                 if let tree {
                     DisclosureGroup("\(tree.paths.count) folders including the root") {
                         ForEach(tree.paths, id: \.self) { path in
@@ -396,7 +404,8 @@ struct SampleImportView: View {
                     }
                     .padding(15).background(.white)
                 }
-                ForEach(Array(media.enumerated()), id: \.offset) { index, item in
+                ForEach(media.indices, id: \.self) { [media, tree] index in
+                    let item = media[index]
                     HStack {
                         VStack(alignment: .leading) {
                             if let tree { Text(tree.parents[index]).font(.dm(13)).foregroundStyle(Color.secondaryInk) }

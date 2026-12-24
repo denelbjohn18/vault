@@ -38,7 +38,7 @@ Vault handles stills in memory. Video is temporarily recorded as an unencrypted 
 
 **Test a backup** and **Restore a backup** use a temporary encrypted copy. The test verifies all the files and restores one in encrypted temporary storage if a file is available. It discards the test copy. A confirmed restore creates a separate local vault.
 
-**Export to Files** creates unencrypted copies. They can include original names, location, sound and embedded details. A Live Photo exports as two files. Hiding a filename in Vault does not remove embedded metadata. Anyone with access to the exported files can read them.
+**Export to Files** creates unencrypted copies. They can include original names, location, sound and embedded details. A complete Live Photo exports as two files. When one component is missing or damaged, you can review the remaining image or video separately before exporting it. Hiding a filename in Vault does not remove embedded metadata. Anyone with access to the exported files can read them.
 
 ## Locking and removal
 
@@ -46,7 +46,9 @@ Locking hides the library and ends access in Vault. It does not erase your files
 
 Vault uses temporary storage for imports, playback preparation, backups and exports. Camera recordings and confirmed original exports can have temporary plaintext copies. Vault tries to remove temporary files after use and clears leftover transfer folders at launch. A crash or device interruption can delay cleanup.
 
-This preview has no per-item deletion control. To remove all local vaults, first verify your backups and recovery words on another device. **Delete App** removes the local app data. Offloading keeps that data. Keychain entries may remain. Vault cannot guarantee permanent erasure from storage hardware.
+Moving items to **Trash** keeps them encrypted in this vault until you restore or permanently delete them. They take up space. New Vault backups exclude Trash. Permanent deletion removes the selected items from the vault and schedules local file cleanup. An interruption can delay cleanup until the vault is reopened. It does not remove originals in Photos or Files, earlier backups or exported copies.
+
+To remove all local vaults, first verify your backups and recovery words on another device. **Delete App** removes the local app data. Offloading keeps that data. Keychain entries may remain. Vault cannot guarantee permanent erasure from storage hardware.
 
 Remove originals, exported files and backups separately wherever they were saved or synced. Check Recently Deleted and provider retention settings. Vault cannot recall copies someone else holds.
 

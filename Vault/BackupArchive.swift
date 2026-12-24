@@ -14,9 +14,11 @@ struct BackupContents: Equatable, Sendable {
         let folders: [String: Members]
 
         struct Members: Decodable {
+            let count: Int
             init(from decoder: Decoder) throws {
                 guard let count = try decoder.unkeyedContainer().count,
                       count <= LibraryCatalog.itemLimit else { throw BackupError.damaged }
+                self.count = count
             }
         }
     }
@@ -28,6 +30,8 @@ struct BackupContents: Equatable, Sendable {
         guard bounds.folders.count <= LibraryCatalog.folderLimit,
               bounds.folders.keys.allSatisfy({ $0.utf8.count <= LibraryCatalog.folderNameLimit })
         else { throw BackupError.tooLarge }
+        guard bounds.folders.values.reduce(0, { $0 + $1.count }) <= LibraryCatalog.itemLimit
+        else { throw BackupError.damaged }
         do {
             let library = try decoder.decode(LibraryCatalog.self, from: catalog)
             try library.validate(resourceIDs: resources)

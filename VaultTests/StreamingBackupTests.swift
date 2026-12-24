@@ -120,7 +120,7 @@ struct StreamingBackupTests {
                                       lengths: [7: 2], check: {}) { _, _ in Data([1]) }
         }
         #expect(!FileManager.default.fileExists(atPath: url.path))
-        for lengths in [[7: UInt64.max], Dictionary(uniqueKeysWithValues: (1...129).map { ($0, UInt64(0)) })] {
+        for lengths in [[7: UInt64.max], Dictionary(uniqueKeysWithValues: (0...LibraryCatalog.resourceLimit).map { ($0, UInt64(0)) })] {
             #expect(throws: BackupError.tooLarge) {
                 try StreamingBackup.write(to: url, id: id, words: words, catalog: catalog,
                                           lengths: lengths, check: {}) { _, _ in Data() }

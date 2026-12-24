@@ -34,11 +34,19 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 3. Tap **Add your first items**. Choose **Bundled samples** and pick two photos. Tap the heart on one photo and put it in a folder.
 4. Tap **Lock now**. Draw your pattern again. Your folder and favorite should be right where you left them.
 
+## Recover a deleted item
+
+Open an item and choose **Delete**, or use **Select** for several items. Confirm **Move to Trash**. To undo it, open **Files → Trash**, select the items and tap **Restore**. They return to their original folders with their favorites intact.
+
+Trash stays encrypted and counts toward the 10,000-item limit. A Live Photo counts once. **Delete forever** removes both the photo and its motion from this vault after confirmation. Vault leaves the sources in Photos or Files, earlier backups and exported copies alone.
+
+If an original won’t open, try **Settings → Vault storage → Check originals**. Review flagged items under **Unavailable** in Files. If one half of a Live Photo is intact, open the item and choose **Share** to review that file. Keep older backups until you’ve checked the results.
+
 ## Save a backup or take a photo out?
 
 | I want to… | Choose | What I get |
 | --- | --- | --- |
-| Keep a whole vault safe | **Settings → Backup & restore → Save encrypted file** | A locked `.vaultbackup` file with the photos, folders and favorites. Enter the nine words when asked. |
+| Keep a whole vault safe | **Settings → Backup & restore → Save encrypted file** | A locked `.vaultbackup` file with active items, folders and favorites. Trash is excluded. Enter the nine words when asked. |
 | Check a saved backup | **Settings → Backup & restore → Test a backup** | Vault checks every file and compares a temporary restore of one file. Your open vault and backup stay unchanged. |
 | Use one picture in another app | **Share → Export to Files** | An **unencrypted** copy. A Live Photo produces a still and a video. Anyone with access to those files can open them. |
 
@@ -71,7 +79,7 @@ Vault’s code is open source under the [Apache License 2.0](LICENSE). You can b
 <details>
 <summary><strong>For contributors and reviewers</strong></summary>
 
-Start with the [offline guide](docs/offline-vault.md) or [test a backup](docs/reviews/portable-backups.md). Include the relevant [checklist item](docs/backlog.md) and steps to reproduce your results. Use the bundled samples. Keep private pictures, recovery words, device identifiers and signing materials out of issues and commits.
+Use the [private reporting instructions](SECURITY.md) for security concerns. Start with the [offline guide](docs/offline-vault.md) or [test a backup](docs/reviews/portable-backups.md). Include the relevant [checklist item](docs/backlog.md) and steps to reproduce your results. Use the bundled samples. Keep private pictures, recovery words, device identifiers and signing materials out of issues and commits.
 
 | Explore | Guides |
 | --- | --- |

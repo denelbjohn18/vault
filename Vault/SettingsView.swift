@@ -5,11 +5,13 @@ struct SettingsView: View {
     @Bindable var session: VaultSession
     let back: () -> Void
     private enum Page: String, Identifiable {
-        case privacy, guide, notice
+        case privacy, guide, notice, storage
         var id: String { rawValue }
     }
     @State private var page: Page?
     @State private var message: String?
+    @State private var checking = false
+    @State private var checkResult = ""
 
     var body: some View {
         VaultPage(bottom: 126) {
@@ -24,9 +26,8 @@ struct SettingsView: View {
                 row("shield-check", "Privacy & locking") { page = .privacy }
                 row("archive", "Backup & restore") { session.showBackup() }
                 row("hard-drives", "Vault storage") {
-                    let total = library.lengths.values.reduce(0, +)
-                    let size = ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
-                    message = "\(library.lengths.count) of \(LibraryCatalog.itemLimit) files · \(size) of originals on this device."
+                    checkResult = ""
+                    page = .storage
                 }
                 row("key", "Recovery words") {
                     message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
@@ -48,14 +49,61 @@ struct SettingsView: View {
                 VaultPage {
                     RoundButton(name: "Back", icon: "caret-left") { page = nil }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if selection == .privacy { privacy } else { guide }
+                    if selection == .storage { storage }
+                    else if selection == .privacy { privacy }
+                    else { guide }
                     Spacer(minLength: 20)
                     Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
                 }
-                .disabled(library.saving)
+                .disabled(library.saving && selection != .storage)
                 .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
             }
         }
+    }
+
+    @ViewBuilder private var storage: some View {
+        let count = library.catalog.samples.count
+        let capacity = "\(count.formatted()) of \(LibraryCatalog.itemLimit.formatted())"
+        let total = library.lengths.values.reduce(0, +)
+        let reclaimable = library.size(of: library.trash)
+        PageTitle(text: "vault storage.").padding(.vertical, 20)
+        panel {
+            LabeledContent("Items including Trash", value: capacity)
+                .modifier(SettingsRow())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Items including Trash")
+                .accessibilityValue(capacity)
+                .accessibilityIdentifier("storage.capacity")
+            LabeledContent("Originals", value: ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file))
+                .modifier(SettingsRow())
+            LabeledContent("In Trash", value: ByteCountFormatter.string(fromByteCount: Int64(reclaimable), countStyle: .file))
+                .modifier(SettingsRow())
+        }
+        subtitle("A Live Photo counts as one item. Sizes are for original files before encryption. Open Trash from Files to restore items or permanently delete them.")
+        Button(checking ? "Cancel check" : "Check originals") {
+            checkResult = ""
+            checking.toggle()
+        }
+        .buttonStyle(VaultActionStyle(light: true))
+        .accessibilityIdentifier("storage.check")
+        .disabled(count == 0)
+        if checking { ProgressView().padding(.top, 12) }
+        subtitle(checkResult.isEmpty ? "Verify every file, including Trash, without changing it. Keep Vault open until the check finishes." : checkResult)
+            .task(id: checking) {
+                guard checking else { return }
+                do {
+                    try await library.checkOriginals()
+                    guard !Task.isCancelled, library.isUnlocked else { return }
+                    let damaged = library.unavailable.count
+                    checkResult = damaged == 0 ? "All originals verified." :
+                        "\(damaged) missing or damaged files. Review Unavailable in Files and the warnings in Trash. Keep any earlier backups."
+                } catch {
+                    guard !Task.isCancelled, library.isUnlocked else { return }
+                    checkResult = "Check interrupted. Unlock the device and try again. No files were changed."
+                }
+                checking = false
+            }
+            .onDisappear { checking = false }
     }
 
     @ViewBuilder private var privacy: some View {
@@ -90,6 +138,7 @@ struct SettingsView: View {
         PageTitle(text: "offline guide.").padding(.vertical, 20)
         guideSection("Opening a vault", "Each pattern opens its own vault. To create a separate one, choose Create a vault on the lock screen. An unknown pattern never erases your files.")
         guideSection("If you forget your pattern", "Tap Recover on the lock screen. Enter all nine words in order and set a new pattern. Keep the words away from the backup. They cannot bring back deleted files on their own.")
+        guideSection("Recover deleted items", "Open Trash in Files, select items and choose Restore. Trash stays encrypted and uses space until you delete items permanently. New backups skip Trash. Previously saved copies are unchanged.")
         guideSection("Save a second copy", "In Backup & restore, enter your words and choose Save encrypted file. Use a separate drive. A Files provider may sync its folder. Choose Test a backup to check the saved file without changing this vault.")
         guideSection("Move to a new device", "Choose Restore a backup, select the file in Files and enter the words. Set a new pattern. Open your folders and originals before removing anything from the old device.")
         guideSection("Photos and camera", "Import downloaded items to stay offline. Originals remain in Photos or Files. A camera recording uses a protected temporary file before encryption. Import it before leaving Vault or it can be lost.")

@@ -17,9 +17,12 @@ struct LivePhotoIntegrationTests {
         try await makePair(jpeg: jpeg, mov: mov)
         let photo = try await load([jpeg, mov])
         let provider = LivePhotoTestProvider(photo)
-        let sources = try await MediaSelection.photos([provider]).prepare(limit: 2)
+        let sources = try await MediaSelection.photos([provider]).prepare(limit: 1)
         let still = try #require(sources.first)
         let motion = try #require(still.motion)
+        let player = try MoviePlayback(capture: motion, authorized: { true })
+        defer { player.stop() }
+        try await player.checkRecording(sound: false)
         var recoveredFiles = [URL]()
         for (source, file) in [(still, jpeg), (motion, mov)] {
             let expected = try Data(contentsOf: file)

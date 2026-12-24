@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Vault
 
@@ -21,7 +22,11 @@ struct FolderImportTests {
         try Data([3]).write(to: root.appending(path: ".notes"))
         try Data().write(to: day.appending(path: ".DS_Store"))
 
-        let tree = try await FolderImport.prepare(root, limit: 3)
+        let progress = OSAllocatedUnfairLock(initialState: [Int]())
+        let tree = try await FolderImport.prepare(root, limit: 3) { count, total in
+            if total == 3 { progress.withLock { $0.append(count) } }
+        }
+        #expect(progress.withLock { $0 } == [0, 3])
         #expect(tree.paths == ["Trip", "Trip/Day 1", "Trip/Day 1/Empty", "Trip/Day 2"])
         #expect(tree.parents == ["Trip", "Trip/Day 1", "Trip/Day 2"])
         #expect(tree.files.map(\.name) == [".notes", "same.txt", "same.txt"])
