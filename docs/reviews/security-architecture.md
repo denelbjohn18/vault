@@ -4,6 +4,8 @@
 
 This is a design review of the [Phase 1](../phase-1.md) Swift baseline and the proposed bounded store. Source line numbers refer to Phase 1 before replacement of `DemoSession.swift` (Git blob `9545e842`). The [design audit](phase-1-design-audit.md) and [browser demo review](vault-demo-flow-review.md) describe interactions. This review did not test a finished storage implementation, run on hardware or provide independent signoff. All gates below remain open.
 
+The [streaming implementation review](streaming-storage.md) follows this historical assessment. It includes the updated clipboard decision, migration path and physical iPhone evidence.
+
 ## Trust boundaries
 
 | Boundary | What can cross it |

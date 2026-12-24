@@ -2,15 +2,15 @@
 
 A proposed private photo and file library for iPhone and iPad. Each person gets an independent encrypted library and chooses what to back up, sync or share.
 
-**Offline storage milestone** · Local sample vaults now survive restarts. They use a pattern and a separate nine-word recovery route. Keep real credentials and personal files out of this experimental build. There is no backup, migration or independent security signoff.
+**Streaming storage preview** · Add bundled samples, reopen the app, and recover a vault with nine words. Vault now encrypts each original separately and checks it before publishing an import. Keep personal files and real credentials out of this experimental build. There is no backup or independent security signoff.
 
 ![Vault on iPhone showing Welcome, import completion, Files and a shared invitation](docs/design/vault-ui/reference/overview.png)
 
 ## Run the iOS app
 
-Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode, select **Vault** and an iPhone simulator, then press **⌘R**. Choose **Begin**, draw a pattern with eight adjacent dots and two turns, and repeat it. Write down all nine words, re-enter them and choose local storage. Add two synthetic photos. Press **⌘U** to run the tests.
+Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode, select **Vault** and an iPhone simulator, then press **⌘R**. Choose **Begin**, draw a pattern with eight adjacent dots and two turns, and repeat it. Save all nine words in order, re-enter them and choose local storage. **Copy words** puts the phrase on this device’s clipboard for up to one minute. Finish setup before switching apps. Add two synthetic photos. Press **⌘U** to run the tests.
 
-[Try recovery and export](docs/offline-vault.md) · [Security architecture review](docs/reviews/security-architecture.md) · [Export review and limitations](docs/reviews/offline-export.md)
+[Try recovery and export](docs/offline-vault.md) · [Streaming format and device results](docs/reviews/streaming-storage.md) · [Architecture review](docs/reviews/security-architecture.md) · [Export review and limitations](docs/reviews/offline-export.md)
 
 The [Phase 1 guide](docs/phase-1.md) describes the preceding UI prototype. The [design audit](docs/reviews/phase-1-design-audit.md) maps all 74 requirements to the approved handoff.
 
