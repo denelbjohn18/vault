@@ -47,7 +47,17 @@ struct PrivacyNotice: View {
                             .accessibilityAddTraits(.isHeader)
                             .padding(.top, 6)
                     } else {
-                        Text(Self.bodyText(line)).font(.dm(16))
+                        let paragraph = Self.bodyText(line)
+                        Text(paragraph.body).font(.dm(16))
+                        if !paragraph.addresses.isEmpty {
+                            Text("Select an address to copy it. Opening a policy in your browser requires a connection.")
+                                .font(.dm(14)).foregroundStyle(Color.secondaryInk)
+                            ForEach(paragraph.addresses, id: \.self) { address in
+                                Text(verbatim: address)
+                                    .font(.dm(16, .medium))
+                                    .textSelection(.enabled)
+                            }
+                        }
                     }
                 }
                 if page == .terms {
@@ -63,14 +73,20 @@ struct PrivacyNotice: View {
         .foregroundStyle(Color.ink)
     }
 
-    private static func bodyText(_ paragraph: String) -> AttributedString {
-        // Repository links are relative to the checkout. Use local buttons for the bundled documents.
+    static func bodyText(_ paragraph: String) -> (body: AttributedString, addresses: [String]) {
         let string = paragraph.split(separator: "\n").map { line in
             line.hasPrefix("- ") ? "• " + line.dropFirst(2) : String(line)
         }.joined(separator: "\n\n")
         var text = (try? AttributedString(markdown: string,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(string)
+        // Keep bundled navigation local and show external policies as selectable, inert text.
+        var addresses: [String] = []
+        for run in text.runs {
+            guard let url = run.link, url.scheme == "https", url.host != nil,
+                  url.user == nil, url.password == nil, !addresses.contains(url.absoluteString) else { continue }
+            addresses.append(url.absoluteString)
+        }
         text.link = nil
-        return text
+        return (text, addresses)
     }
 }

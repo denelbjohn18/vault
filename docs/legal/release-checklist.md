@@ -29,7 +29,7 @@ Keep requests out of public issues. Never request unlock patterns, recovery word
 
 While the documents are in review, the package checker reports a preview warning. Keep the planned sharing date open until it is known. Before first sharing, finish the independent review, replace the date line in both approved documents with `**Effective date:** YYYY-MM-DD` using the actual date, and rebuild from the same revision.
 
-Run `python3 -B scripts/check-release.py --require-final-disclosures /path/to/Vault.xcarchive` on the new archive. The check compares each bundled document and included license with its source, looks for known draft markers, checks the contact and compares the dates. Run `python3 -B scripts/test_release.py` for the regression tests. These checks cannot verify legal approval, the public policy URL or operation of the mailbox.
+Run `python3 -B scripts/check-release.py --require-final-disclosures /path/to/Vault.xcarchive` on the new archive. Both preview and final checks compare bundled documents and licenses with their sources and check the agreed publisher, age statement, contact and support provider addresses. The final check also rejects draft markers and requires identical calendar dates in the specified format. Run `python3 -B scripts/test_release.py` for the regression tests. These checks cannot verify legal approval, the public policy URL or operation of the mailbox. Complete the [private support drills](publication-review.md#operational-checks) separately.
 
 ## Before release
 

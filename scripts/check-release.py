@@ -3,6 +3,7 @@ import argparse
 from datetime import date, datetime, timezone
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -54,22 +55,35 @@ def check_development_signature(app):
           "Distribution approval and publisher identity require separate review.")
 
 
+def check_disclosure_content(privacy, terms):
+    """Keep approved details in preview and final bundles, even while dates are pending."""
+    for name, text in (("privacy", privacy), ("terms", terms)):
+        require("Denel B John" in text, f"{name} is missing the publisher")
+        require("18 and over" in text, f"{name} is missing the intended age")
+        require(re.search(r"(?<![\w.+@-])vault@denelbjohn\.in(?![\w@-]|\.\w)", text),
+                f"{name} is missing the privacy contact")
+    for provider in ("https://improvmx.com/transparency/privacy-policy/", "https://policies.google.com/privacy"):
+        require(f"]({provider})" in privacy, "review the support provider policy addresses")
+
+
 def disclosure_status(privacy, terms):
     """Check our two release templates. Legal approval is a separate decision."""
     dates = []
     for name, text in (("privacy", privacy), ("terms", terms)):
-        markers = ("**draft", "draft for the offline", "[insert ", "review is pending", "pending legal review")
+        markers = ("**draft", "development preview", "[insert ", "review is pending", "pending legal review")
         if any(marker in text.casefold() for marker in markers):
             return f"{name} still contains draft text"
         lines = [line for line in text.splitlines() if line.startswith("**Effective date:**")]
         if len(lines) != 1:
             return f"{name} needs a single effective date"
+        value = lines[0].removeprefix("**Effective date:**").strip()
         try:
-            dates.append(date.fromisoformat(lines[0].removeprefix("**Effective date:**").strip()))
+            parsed = date.fromisoformat(value)
+            if parsed.isoformat() != value:
+                raise ValueError
         except ValueError:
             return f"{name} needs a calendar date (YYYY-MM-DD)"
-        if "vault@denelbjohn.in" not in text:
-            return f"{name} is missing the privacy contact"
+        dates.append(parsed)
     if dates[0] != dates[1]:
         return "privacy and terms effective dates differ"
     return None
@@ -83,10 +97,19 @@ def check_disclosures(root, app, require_final):
         copy = app / source.name
         require(copy.is_file() and copy.read_bytes() == source.read_bytes(),
                 f"bundled {source.name} is missing or differs from the repository")
-    issue = disclosure_status(privacy.read_text(encoding="utf-8"), terms.read_text(encoding="utf-8"))
+    texts = privacy.read_text(encoding="utf-8"), terms.read_text(encoding="utf-8")
+    check_disclosure_content(*texts)
+    issue = disclosure_status(*texts)
     if issue:
         require(not require_final, issue)
         print(f"Development preview only. Review before sharing: {issue}.")
+
+
+def check_test_controls(executable):
+    # Mach-O string extraction can skip bytes outside the usual literal sections.
+    binary = executable.read_bytes()
+    for marker in (b"VAULT_", b"VaultTestOutbound", b"VaultTestSound"):
+        require(marker not in binary, "test controls in app executable")
 
 
 def check(archive, development_signed=False, require_final=False):
@@ -100,7 +123,8 @@ def check(archive, development_signed=False, require_final=False):
         require(info.get(key, "").strip(), f"missing {key}")
     for key in ("NSPhotoLibraryUsageDescription", "NSPhotoLibraryAddUsageDescription",
                 "NSLocalNetworkUsageDescription", "UIBackgroundModes", "UIFileSharingEnabled",
-                "LSSupportsOpeningDocumentsInPlace", "NSBonjourServices"):
+                "LSSupportsOpeningDocumentsInPlace", "NSBonjourServices", "NSUserTrackingUsageDescription",
+                "NSAppTransportSecurity"):
         require(not info.get(key), f"review changed app capabilities for {key}")
 
     types = info.get("UTExportedTypeDeclarations", [])
@@ -115,8 +139,9 @@ def check(archive, development_signed=False, require_final=False):
 
     reasons = {entry["NSPrivacyAccessedAPIType"]: entry["NSPrivacyAccessedAPITypeReasons"]
                for entry in privacy["NSPrivacyAccessedAPITypes"]}
-    require(reasons == {"NSPrivacyAccessedAPICategoryFileTimestamp": ["3B52.1"],
-                        "NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"]},
+    expected = {"NSPrivacyAccessedAPICategoryFileTimestamp": ["3B52.1"],
+                "NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"]}
+    require(len(reasons) == len(privacy["NSPrivacyAccessedAPITypes"]) and reasons == expected,
             "review the purposes of the required-reason APIs")
 
     word_list = root / "Vault/eff-long-v1.txt"
@@ -140,10 +165,7 @@ def check(archive, development_signed=False, require_final=False):
     linked = subprocess.check_output(["xcrun", "otool", "-L", executable])
     for framework in (b"CloudKit", b"StoreKit", b"AdSupport", b"AppTrackingTransparency"):
         require(framework + b".framework/" not in linked, f"unexpected direct link to {framework.decode()}")
-    strings = subprocess.check_output(["xcrun", "strings", executable])
-    for marker in (b"VAULT_UI_TEST_ID", b"VAULT_DEVICE_TRANSFER", b"VAULT_FILES_REHEARSAL",
-                   b"VAULT_UPGRADE_REHEARSAL", b"VAULT_IDLE_REHEARSAL", b"VaultTestOutbound", b"VaultTestSound"):
-        require(marker not in strings, "test controls in app executable")
+    check_test_controls(executable)
     if development_signed:
         check_development_signature(app)
     print("Offline bundle checks passed. Runtime traffic and independent review are separate checks.")

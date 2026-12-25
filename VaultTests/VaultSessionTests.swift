@@ -26,6 +26,17 @@ struct VaultSessionTests {
 
     private struct UnexpectedRoute: Error {}
 
+    @Test func policyAddressesStayReadableWithoutActiveLinks() {
+        let rendered = PrivacyNotice.bodyText("""
+        [Terms](terms.md) [License](../../LICENSE) [Policy](https://example.org/privacy)
+        [Policy again](https://example.org/privacy) [Contact](mailto:test@example.org)
+        [Other](http://example.org) [Private](https://user@example.org/path)
+        """)
+        #expect(rendered.addresses == ["https://example.org/privacy"])
+        #expect(rendered.body.runs.allSatisfy { $0.link == nil })
+        #expect(String(rendered.body.characters).contains("Terms License Policy"))
+    }
+
     @Test func restartRecoverAndExportPreservesOriginalPNG() async throws {
         defer { cleanup() }
         let session = launch()
