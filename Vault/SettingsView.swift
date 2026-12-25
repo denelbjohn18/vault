@@ -142,7 +142,7 @@ struct SettingsView: View {
         guideSection("Save a second copy", "In Backup & restore, enter your words and choose Save encrypted file. Use a separate drive. A Files provider may sync its folder. Choose Test a backup to check the saved file without changing this vault.")
         guideSection("Move to a new device", "Choose Restore a backup, select the file in Files and enter the words. Set a new pattern. Open your folders and originals before removing anything from the old device.")
         guideSection("Photos and camera", "Import downloaded items to stay offline. Originals remain in Photos or Files. A camera recording uses a protected temporary file before encryption. Import it before leaving Vault or it can be lost.")
-        guideSection("Sharing an original", "Share → Export to Files creates unencrypted copies. They can include location, names and sound. A Live Photo exports as two files. Anyone with the copies can open them.")
+        guideSection("Sharing an original", "Share → Export to Files creates unencrypted copies. They can include location, names and sound. A complete Live Photo exports as two files. If one part is damaged, use Check originals in Vault storage, then open the item and choose Share to review the remaining file. A motion video can still include sound. Anyone with the copies can open them.")
         guideSection("Your privacy", "Vault has no account or analytics. Locking hides your library. It does not erase it. Deleting the app can remove every local vault. Backups and exported files must be removed separately.")
     }
 

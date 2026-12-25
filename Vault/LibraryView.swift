@@ -408,6 +408,20 @@ extension SampleLibrary {
         let motion = media[id]?.motionID.flatMap { lengths[$0] } ?? 0
         return ByteCountFormatter.string(fromByteCount: Int64(length + motion), countStyle: .file)
     }
+
+    func trashDetail(_ id: Int) -> String {
+        guard hasUnavailablePart(id) else { return displaySize(id) }
+        guard let part = intactLivePhotoPart(of: id) else { return "Original unavailable" }
+        let remaining = part == id ? "Still image remains." : "Motion video remains."
+        return "\(remaining) Restore, then choose Share to save it."
+    }
+
+    func permanentDeletionMessage(for items: Set<Int>) -> String {
+        let size = ByteCountFormatter.string(fromByteCount: Int64(size(of: items)), countStyle: .file)
+        let partial = items.contains { intactLivePhotoPart(of: $0) != nil }
+        let warning = partial ? "This also deletes the remaining parts of damaged Live Photos. To keep them, cancel, restore the items and choose Share. " : ""
+        return "\(warning)This removes \(size) from this vault, including any Live Photo motion. This can’t be undone. Existing backups, exports and source files are unchanged."
+    }
 }
 
 private struct ItemViewer: View {
@@ -627,7 +641,7 @@ private struct TrashView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(library.displayName(id)).lineLimit(2).truncationMode(.middle)
-                                    Text(library.hasUnavailablePart(id) ? "Original unavailable" : library.displaySize(id))
+                                    Text(library.trashDetail(id))
                                         .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                                 }
                                 Spacer()
@@ -662,7 +676,7 @@ private struct TrashView: View {
             Button("Delete permanently", role: .destructive) { apply(permanent: true) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes \(Int64(library.size(of: selection)), format: .byteCount(style: .file)) from this vault, including any Live Photo motion. This can’t be undone. Existing backups, exports and source files are unchanged.")
+            Text(library.permanentDeletionMessage(for: selection))
         }
         .alert("Couldn’t update Trash", isPresented: $failed) {
             Button("OK", role: .cancel) {}

@@ -176,6 +176,12 @@ struct ExportReview: View {
         return library.survivingPart(of: id)
     }
 
+    var partialExportNotice: String? {
+        guard let part = survivingPart else { return nil }
+        return part == ids.first ? "Motion is unavailable. Only the still image will be exported." :
+            "The still image is unavailable. Only the motion video will be exported. It may include recorded sound."
+    }
+
     var body: some View {
         @Bindable var session = session
         VaultPage {
@@ -228,9 +234,8 @@ struct ExportReview: View {
         Text(session.files.count == 1 ? "1 original" : "\(session.files.count) originals")
             .foregroundStyle(Color.secondaryInk)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-        if let part = survivingPart {
-            Text(part == ids.first ? "Motion is unavailable. Only the still image will be exported." :
-                 "The still image is unavailable. Only the motion video will be exported.")
+        if let partialExportNotice {
+            Text(partialExportNotice)
                 .font(.dm(15, .semibold)).padding(.top, 12)
         }
         ReviewList(count: session.files.count) {

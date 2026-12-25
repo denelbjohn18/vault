@@ -226,7 +226,13 @@ final class SampleLibrary {
     }
 
     func survivingPart(of id: Int) -> Int? {
-        guard isUnlocked, !trash.contains(id), let motion = media[id]?.motionID,
+        guard !trash.contains(id) else { return nil }
+        return intactLivePhotoPart(of: id)
+    }
+
+    // Trash can describe a remaining part, but only restored items can be shared.
+    func intactLivePhotoPart(of id: Int) -> Int? {
+        guard let motion = media[id]?.motionID, isUnlocked,
               unavailable.contains(id) != unavailable.contains(motion) else { return nil }
         return unavailable.contains(id) ? motion : id
     }
