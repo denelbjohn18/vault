@@ -36,6 +36,10 @@ struct MediaPreview: View {
     var mode: ContentMode = .fit
     var viewing = false
     var compact = false
+    var immersive = false
+    var toggleControls: (() -> Void)?
+    var dismissPhoto: (() -> Void)?
+    @Environment(\.verticalSizeClass) private var verticalSize
     @State private var image: CGImage?
     @State private var textPreview: String?
     @State private var unavailable = false
@@ -49,11 +53,16 @@ struct MediaPreview: View {
     private var media: MediaMetadata? { library.media[id] }
 
     var body: some View {
-        Color.white.aspectRatio(1, contentMode: mode)
+        Group {
+            if toggleControls != nil { Color.black }
+            else { Color.white.aspectRatio(1, contentMode: mode) }
+        }
             .overlay {
                 if let length = library.lengths[id], library.isUnlocked {
                     if let movie, viewing {
                         MoviePlayer(player: movie.player, playing: playing)
+                            .padding(.bottom, verticalSize == .compact ? 78 : 168)
+                            .padding(.top, 90)
                             .onReceive(NotificationCenter.default.publisher(
                                 for: AVPlayerItem.didPlayToEndTimeNotification, object: movie.item
                             ).receive(on: DispatchQueue.main)) { _ in
@@ -75,10 +84,14 @@ struct MediaPreview: View {
                                 Text(verbatim: textPreview).font(.dm(15))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                        }.padding(16)
+                        }.padding(16).background(.white)
+                        .padding(.top, 100).padding(.bottom, verticalSize == .compact ? 80 : 166)
+                    } else if let image, let toggleControls, viewing, media?.isPDF != true {
+                        ZoomPhoto(image: image, label: library.displayName(id), toggleControls: toggleControls,
+                                  dismissPhoto: dismissPhoto)
                     } else if let image {
                         Image(decorative: image, scale: 1).resizable()
-                            .aspectRatio(contentMode: viewing ? .fit : .fill)
+                            .aspectRatio(contentMode: toggleControls != nil ? .fit : .fill)
                             .accessibilityElement().accessibilityLabel(library.displayName(id))
                             .overlay(alignment: .bottomTrailing) {
                                 if media?.isPDF == true {
@@ -88,13 +101,15 @@ struct MediaPreview: View {
                             }
                     } else if unavailable || media?.isImage == false {
                         details(length: length)
+                            .background(.white, in: .rect(cornerRadius: 16))
+                            .overlay { if immersive { Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls?() } } }
                     } else {
                         ProgressView()
                     }
                 }
             }
             .overlay(alignment: .topLeading) {
-                if let motion = media?.motionID, !library.unavailable.contains(motion), movie == nil, !compact {
+                if let motion = media?.motionID, !library.unavailable.contains(motion), movie == nil, !compact, !immersive {
                     if viewing {
                         Button {
                             guard let length = library.lengths[motion], let type = library.media[motion]?.playbackType,
@@ -108,6 +123,7 @@ struct MediaPreview: View {
                                 .font(.dm(13, .medium)).foregroundStyle(.white)
                                 .padding(12).background(.black.opacity(0.7), in: Capsule())
                         }
+                        .padding(.top, verticalSize == .compact ? 52 : 108)
                         .accessibilityIdentifier("viewer.live")
                         .disabled(motionFailed)
                         .padding(8)
@@ -119,28 +135,31 @@ struct MediaPreview: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if viewing, let motion = media?.motionID, !library.unavailable.contains(motion), !motionFailed {
-                    if soundAvailable == false {
-                        Text("No audio").font(.dm(13, .medium)).foregroundStyle(.white)
-                            .padding(12).background(.black.opacity(0.7), in: Capsule()).padding(8)
-                    } else {
-                        Button {
-                            muted.toggle()
-                            movie?.player.isMuted = muted
-                        } label: {
-                            Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .foregroundStyle(.white).frame(width: 44, height: 44)
-                                .background(.black.opacity(0.7), in: Circle())
+                if viewing, !immersive, let motion = media?.motionID, !library.unavailable.contains(motion), !motionFailed {
+                    Group {
+                        if soundAvailable == false {
+                            Text("No audio").font(.dm(13, .medium)).foregroundStyle(.white)
+                                .padding(12).background(.black.opacity(0.7), in: Capsule()).padding(8)
+                        } else {
+                            Button {
+                                muted.toggle()
+                                movie?.player.isMuted = muted
+                            } label: {
+                                Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                                    .foregroundStyle(.white).frame(width: 44, height: 44)
+                                    .background(.black.opacity(0.7), in: Circle())
+                            }
+                            .accessibilityIdentifier("viewer.live.sound")
+                            .accessibilityLabel(muted ? "Unmute Live Photo" : "Mute Live Photo")
+                            .padding(8)
                         }
-                        .accessibilityIdentifier("viewer.live.sound")
-                        .accessibilityLabel(muted ? "Unmute Live Photo" : "Mute Live Photo")
-                        .padding(8)
-                    }
+                    }.padding(.top, verticalSize == .compact ? 52 : 108)
                 }
             }
             .clipped()
             .task(id: viewing) {
-                clear()
+                // Keep the neighbor's fitted thumbnail until its larger preview is ready.
+                if !viewing || image == nil { clear() }
                 guard let length = library.lengths[id], library.isUnlocked else { return }
                 if viewing, media?.isPlainText == true, length > 0, length <= 64 * 1024 {
                     let data = try? await library.read(id, range: 0..<length)
@@ -227,6 +246,102 @@ struct MediaPreview: View {
         motionFailed = false
         soundAvailable = nil
         muted = false
+    }
+}
+
+// Let the page view handle horizontal drags until a photo is magnified.
+private struct ZoomPhoto: UIViewRepresentable {
+    let image: CGImage
+    let label: String
+    let toggleControls: () -> Void
+    let dismissPhoto: (() -> Void)?
+
+    func makeUIView(context: Context) -> PhotoScrollView { PhotoScrollView() }
+
+    func updateUIView(_ view: PhotoScrollView, context: Context) {
+        view.toggleControls = toggleControls
+        view.dismissPhoto = dismissPhoto
+        view.photo.accessibilityLabel = label
+        if view.photo.image?.cgImage !== image {
+            view.photo.image = UIImage(cgImage: image)
+            view.fit()
+        }
+    }
+}
+
+private final class PhotoScrollView: UIScrollView, UIScrollViewDelegate {
+    let photo = UIImageView()
+    var toggleControls: (() -> Void)?
+    var dismissPhoto: (() -> Void)?
+    private var viewport = CGSize.zero
+
+    init() {
+        super.init(frame: .zero)
+        delegate = self
+        maximumZoomScale = 5
+        contentInsetAdjustmentBehavior = .never
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        photo.isAccessibilityElement = true
+        photo.accessibilityIdentifier = "viewer.photo"
+        addSubview(photo)
+        let single = UITapGestureRecognizer(target: self, action: #selector(toggle))
+        let double = UITapGestureRecognizer(target: self, action: #selector(zoomAtTap))
+        double.numberOfTapsRequired = 2
+        single.require(toFail: double)
+        addGestureRecognizer(single)
+        addGestureRecognizer(double)
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(dismissIfFitted))
+        swipe.direction = .down
+        addGestureRecognizer(swipe)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if viewport != bounds.size { fit() }
+    }
+
+    func fit() {
+        guard let size = photo.image?.size, bounds.width > 0, bounds.height > 0 else { return }
+        viewport = bounds.size
+        setZoomScale(1, animated: false)
+        let scale = min(viewport.width / size.width, viewport.height / size.height)
+        photo.frame = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
+        contentSize = photo.bounds.size
+        centerPhoto()
+        contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) { centerPhoto() }
+
+    private func centerPhoto() {
+        let x = max(0, (bounds.width - contentSize.width) / 2)
+        let y = max(0, (bounds.height - contentSize.height) / 2)
+        contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        panGestureRecognizer.isEnabled = zoomScale > 1
+        photo.accessibilityValue = "\(Int((zoomScale * 100).rounded()))%"
+    }
+
+    @objc private func dismissIfFitted() {
+        if zoomScale == minimumZoomScale { dismissPhoto?() }
+    }
+
+    @objc private func toggle() { toggleControls?() }
+
+    @objc private func zoomAtTap(_ tap: UITapGestureRecognizer) {
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        if zoomScale > 1 {
+            setZoomScale(1, animated: animate)
+        } else {
+            let point = tap.location(in: photo)
+            let size = CGSize(width: bounds.width / 2.5, height: bounds.height / 2.5)
+            zoom(to: CGRect(x: point.x - size.width / 2, y: point.y - size.height / 2,
+                            width: size.width, height: size.height), animated: animate)
+        }
     }
 }
 

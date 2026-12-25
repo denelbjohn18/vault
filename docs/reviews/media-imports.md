@@ -13,6 +13,14 @@
 
 The app has no network client, cloud account, sync, telemetry or paid library. The system pickers and destinations run under their own rules. Apple documents [Photos picker selection](https://developer.apple.com/documentation/photokit/selecting-photos-and-videos-in-ios), [temporary file representations](https://developer.apple.com/documentation/foundation/nsitemprovider/loadfilerepresentation%28fortypeidentifier%3Acompletionhandler%3A%29) and [canceling file coordination](https://developer.apple.com/documentation/foundation/nsfilecoordinator/cancel%28%29).
 
+## Browse a photo
+
+Tap a photo to see it at its original aspect ratio. Swipe left or right to browse the current selection. Tap once to hide or show the controls. Double-tap near a detail or pinch to zoom, drag to pan, and double-tap again to fit. Swipe down at the fitted size to go back. In portrait, scroll the thumbnails and tap one to jump to it.
+
+Zoom uses the existing in-memory preview, up to 2,048 pixels on its longest side. It leaves the stored original unchanged. The viewer keeps the current page and its two neighbors available. Large libraries use a lazy thumbnail strip.
+
+Run `testFullScreenPhotoBrowsing` with the bundled samples. For the aspect ratio and rotation check, seed a disposable iPhone simulator with one 9:16 PNG, enable `VAULT_PORTRAIT_REHEARSAL` and run `testPortraitPhotoFitsScreenAndRotates`.
+
 ## What happens to the bytes
 
 | Step | Behavior |

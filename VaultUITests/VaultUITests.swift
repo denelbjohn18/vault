@@ -19,7 +19,7 @@ final class VaultUITests: XCTestCase {
         expectText("Sample-10.png")
         capture("Review export")
         tap("export.cancel")
-        tap("Next item")
+        app.swipeLeft()
         expectText("Through the arch")
         tap("Favorite")
         tap("Back")
@@ -50,6 +50,76 @@ final class VaultUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Through the arch"].exists)
         XCTAssertFalse(app.buttons["Poppy field"].exists)
     }
+
+    func testFullScreenPhotoBrowsing() {
+        beginSetup()
+        openFirstImport()
+        tap("import.photos")
+        tap("import.sample.12")
+        tap("import.sample.1")
+        tap("import.review")
+        finishFirstImport()
+        tap("Poppy field")
+        let photo = app.images["viewer.photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        capture("Photo controls")
+        center.tap()
+        XCTAssertTrue(app.buttons["Item details"].waitForNonExistence(timeout: 3))
+        capture("Immersive photo")
+        center.doubleTap()
+        XCTAssertTrue(app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                   "viewer.photo", "250%")).firstMatch.waitForExistence(timeout: 4))
+        center.doubleTap()
+        XCTAssertTrue(app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                   "viewer.photo", "100%")).firstMatch.waitForExistence(timeout: 4))
+        app.swipeLeft()
+        center.tap()
+        expectText("Through the arch")
+        app.swipeLeft()
+        expectText("Night ferry")
+        app.swipeLeft()
+        expectText("Blue hour")
+        app.swipeRight()
+        expectText("Night ferry")
+        tap("viewer.thumbnail.0")
+        expectText("Poppy field")
+        app.swipeDown()
+        expectText("your files.")
+    }
+
+    #if VAULT_PORTRAIT_REHEARSAL && targetEnvironment(simulator)
+    // Seed an isolated simulator with one 9:16 test image before running.
+    func testPortraitPhotoFitsScreenAndRotates() {
+        beginSetup()
+        openFirstImport()
+        tap("import.media")
+        let asset = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo,'")).firstMatch
+        XCTAssertTrue(asset.waitForExistence(timeout: 30))
+        let rect = asset.frame
+        XCTAssertTrue(app.frame.contains(rect))
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: rect.midX, dy: rect.midY)).tap()
+        tap("Add")
+        tap("import.commit")
+        tap("import.viewFiles")
+        let item = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 12))
+        item.tap()
+        let photo = app.images["viewer.photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 8))
+        XCTAssertEqual(photo.frame.width, app.frame.width, accuracy: 2)
+        XCTAssertEqual(photo.frame.height, app.frame.width * 16 / 9, accuracy: 2)
+        capture("Portrait test")
+        photo.pinch(withScale: 2, velocity: 2)
+        XCTAssertGreaterThan(photo.frame.width, app.frame.width)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.frame.width > app.frame.height)
+        XCTAssertEqual(photo.frame.height, app.frame.height, accuracy: 2)
+        XCTAssertEqual(photo.frame.width, app.frame.height * 9 / 16, accuracy: 2)
+    }
+    #endif
 
     func testTrashRestoreAndConfirmedBatchDeletion() {
         beginSetup()

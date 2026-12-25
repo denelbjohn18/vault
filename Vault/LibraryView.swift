@@ -440,98 +440,49 @@ private struct ItemViewer: View {
     private var saved: Bool { library.favorites.contains(item) }
     private func name(_ id: Int) -> String { library.displayName(id) }
 
+    @State private var immersive = false
+    @Environment(\.verticalSizeClass) private var verticalSize
+
     var body: some View {
-        libraryPage {
-            HStack {
-                RoundButton(name: "Back", icon: "caret-left", action: back)
-                Text(name(item)).font(.dm(18, .bold)).tracking(-0.5).lineLimit(2).truncationMode(.middle)
-                    .frame(maxWidth: .infinity).multilineTextAlignment(.center)
-                RoundButton(name: "Item details", icon: "info") {
-                    let details = library.media[item]?.kind ?? (item == 3 ? "Synthetic video poster" : "Synthetic photo")
-                    notice = "\(name(item))\n\(details) · \(library.displaySize(item))"
-                }
-            }
-            .frame(minHeight: 50).padding(.bottom, 14)
-            Spacer(minLength: 12)
-            Color.clear.aspectRatio(1, contentMode: .fit)
-                .overlay {
-                    TabView(selection: $index) {
-                        ForEach(max(0, index - 1)..<min(ids.count, index + 2), id: \.self) { position in
-                            MediaPreview(library: library, id: ids[position], viewing: position == index)
-                                .tag(position)
+        ZStack {
+            Color.black.ignoresSafeArea()
+            TabView(selection: $index) {
+                ForEach(max(0, index - 1)..<min(ids.count, index + 2), id: \.self) { position in
+                    MediaPreview(library: library, id: ids[position], viewing: position == index,
+                                 immersive: immersive, toggleControls: {
+                        if position == index {
+                            toast = ""
+                            immersive.toggle()
                         }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    }, dismissPhoto: back)
+                    .tag(position)
                 }
-                .clipShape(.rect(cornerRadius: 21))
-            HStack {
-                RoundButton(name: "Previous item", icon: "caret-left") { index = (index + ids.count - 1) % ids.count }
-                Spacer()
-                Text("\(index + 1) of \(ids.count)").font(.dm(12)).foregroundStyle(Color.secondaryInk)
-                Spacer()
-                RoundButton(name: "Next item", icon: "caret-right") { index = (index + 1) % ids.count }
             }
-            .disabled(ids.count == 1).padding(.top, 16)
-            Spacer(minLength: 12)
-            ScrollViewReader { reader in
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 5) {
-                        ForEach(ids.indices, id: \.self) { position in
-                            Button { index = position } label: {
-                                MediaPreview(library: library, id: ids[position], compact: true)
-                                    .frame(width: 37, height: 37).clipShape(.rect(cornerRadius: 5))
-                                    .overlay {
-                                        if position == index {
-                                            RoundedRectangle(cornerRadius: 7).stroke(Color.ink, lineWidth: 2).padding(-2)
-                                        }
-                                    }
-                            }
-                            .accessibilityLabel(name(ids[position]))
-                            .accessibilityAddTraits(position == index ? .isSelected : [])
-                            .id(position)
-                        }
-                    }
-                    .padding(3)
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .ignoresSafeArea()
+            if !immersive {
+                VStack(spacing: 0) {
+                    header
+                    Spacer(minLength: 0)
+                    footer
                 }
-                .scrollIndicators(.hidden)
-                .onChange(of: index, initial: true) { _, i in reader.scrollTo(i, anchor: .center) }
-            }
-            .padding(.top, 24).padding(.bottom, 16)
-            HStack(spacing: 0) {
-                tool(saved ? "heart-fill" : "heart", saved ? "Saved" : "Favorite") {
-                    let id = item, removing = saved
-                    Task {
-                        let changed = await library.change { catalog in
-                            if removing { catalog.favorites.remove(id) }
-                            else { catalog.favorites.insert(id) }
-                        }
-                        if changed { toast = removing ? "Removed from Favorites" : "Added to Favorites" }
-                    }
-                }
-                .accessibilityHint(saved ? "Remove from Favorites" : "Add to Favorites")
-                tool("export", "Share") { export(item) }
-                    .accessibilityIdentifier("export.viewer")
-                    .accessibilityHint("Review the original before exporting to Files")
-                MoveToTrashButton(library: library, items: [item], done: removed)
-            }
-            .padding(5).background(.white, in: Capsule())
-            if library.hasUnavailablePart(item) {
-                Text(library.survivingPart(of: item) != nil ?
-                     "Part of this Live Photo is unavailable. Choose Share to review the remaining file." :
-                     "An original is missing or damaged. Keep earlier backups and recheck in Vault storage.")
-                    .font(.dm(14)).padding(.top, 12)
-            }
-            if item == 3 {
-                Text("Video poster · preview only").font(.dm(14, .medium))
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                .transition(.opacity)
             }
         }
+        .statusBarHidden(true)
+        .persistentSystemOverlays(immersive ? .hidden : .automatic)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: immersive)
+        .onChange(of: index) { _, _ in
+            toast = ""
+            if library.media[item]?.isImage == false || library.hasUnavailablePart(item) { immersive = false }
+        }
+        .accessibilityAction(.escape) { back() }
         .alert(library.media[item] == nil ? "Sample preview" : "Item details",
                isPresented: Binding(get: { !notice.isEmpty }, set: { if !$0 { notice = "" } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(notice) }
         .overlay(alignment: .bottom) {
-            if !toast.isEmpty {
+            if !toast.isEmpty && !immersive {
                 HStack(spacing: 10) {
                     Image("toast-favorite").resizable().scaledToFit().frame(width: 28, height: 31)
                         .accessibilityHidden(true)
@@ -545,7 +496,7 @@ private struct ItemViewer: View {
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .background(Color.ink, in: .rect(cornerRadius: 22))
-                .padding(.bottom, 71).allowsHitTesting(false)
+                .padding(.bottom, 142).allowsHitTesting(false)
                 .task(id: toast) {
                     AccessibilityNotification.Announcement(toast).post()
                     try? await Task.sleep(for: .seconds(2.4))
@@ -556,14 +507,132 @@ private struct ItemViewer: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: toast)
     }
 
+    private func viewerButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .medium))
+                .frame(width: 44, height: 44).contentShape(Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(title)
+        .modifier(ViewerGlass())
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            viewerButton("Back", symbol: "chevron.left", action: back)
+            VStack(spacing: 2) {
+                Text(name(item)).font(.dm(16, .bold)).lineLimit(1).truncationMode(.middle)
+                Text("\(index + 1) of \(ids.count)").font(.dm(12, .medium)).monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.85))
+            }
+            .foregroundStyle(.white).shadow(radius: 3)
+            .frame(maxWidth: .infinity)
+            viewerButton("Item details", symbol: "info.circle") {
+                let details = library.media[item]?.kind ?? (item == 3 ? "Synthetic video poster" : "Synthetic photo")
+                notice = "\(name(item))\n\(details) · \(library.displaySize(item))"
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 18)
+        .background(LinearGradient(colors: [.black.opacity(0.72), .clear], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .top).allowsHitTesting(false))
+    }
+
+    private var filmstrip: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 4) {
+                    ForEach(ids.indices, id: \.self) { position in
+                        let selected = index == position
+                        Button { index = position } label: {
+                            MediaPreview(library: library, id: ids[position], mode: .fill, compact: true)
+                                .frame(width: 38, height: 38).clipShape(.rect(cornerRadius: 5))
+                                .overlay {
+                                    if selected {
+                                        RoundedRectangle(cornerRadius: 7).stroke(.white, lineWidth: 2).padding(-2)
+                                    }
+                                }
+                                .opacity(selected ? 1 : 0.72)
+                                .scaleEffect(selected ? 1.06 : 0.9)
+                                .frame(width: 44, height: 48).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(name(ids[position]))
+                        .accessibilityIdentifier("viewer.thumbnail.\(position)")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(position)
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            .frame(height: 48)
+            .scrollIndicators(.hidden)
+            .defaultScrollAnchor(.center)
+            .onChange(of: index, initial: true) { _, i in reader.scrollTo(i, anchor: .center) }
+        }
+    }
+
+    private var footer: some View {
+        VStack(spacing: 10) {
+            if library.hasUnavailablePart(item) {
+                Text(library.survivingPart(of: item) != nil ?
+                     "Part of this Live Photo is unavailable. Choose Share to review the remaining file." :
+                     "An original is missing or damaged. Keep earlier backups and recheck in Vault storage.")
+                    .font(.dm(14)).padding(.horizontal).foregroundStyle(.white)
+            }
+            if item == 3 {
+                Text("Video poster · preview only").font(.dm(14, .medium)).foregroundStyle(.white)
+            }
+            if ids.count > 1 && verticalSize != .compact { filmstrip }
+            HStack(spacing: 0) {
+                tool(saved ? "heart.fill" : "heart", saved ? "Saved" : "Favorite") {
+                    let id = item, removing = saved
+                    Task {
+                        let changed = await library.change { catalog in
+                            if removing { catalog.favorites.remove(id) }
+                            else { catalog.favorites.insert(id) }
+                        }
+                        if changed { toast = removing ? "Removed from Favorites" : "Added to Favorites" }
+                    }
+                }
+                .accessibilityHint(saved ? "Remove from Favorites" : "Add to Favorites")
+                tool("square.and.arrow.up", "Share") { export(item) }
+                    .accessibilityIdentifier("export.viewer")
+                    .accessibilityHint("Review the original before exporting to Files")
+                MoveToTrashButton(library: library, items: [item], done: removed)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .modifier(ViewerGlass())
+            .frame(maxWidth: 340).padding(.horizontal, 24)
+        }
+        .padding(.top, 20).padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.8)], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea(edges: .bottom).allowsHitTesting(false))
+    }
+
     private func tool(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                icon(symbol)
+                Image(systemName: symbol).font(.system(size: 19)).frame(height: 22)
                 Text(title).font(.dm(11, .medium))
             }
             .frame(maxWidth: .infinity, minHeight: 51).contentShape(Rectangle())
         }
+    }
+}
+
+private struct ViewerGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        Group {
+            if #available(iOS 26, *) {
+                content.glassEffect(.regular, in: Capsule())
+            } else {
+                content.background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 0.5))
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
     }
 }
 
