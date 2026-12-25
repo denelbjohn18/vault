@@ -4,7 +4,7 @@
 
 Finish the native SwiftUI app on iPhone and iPad. Keep the app free and offline with portable, encrypted Files backups. Use the simulator, synthetic media and local build checks. Resume hardware checks separately when requested. Neither membership nor a backend is needed to continue implementation. A GitHub checkout is source code. A downloaded IPA alone does not install the official build on a relative’s phone.
 
-- Complete the [offline checks](reviews/offline-release.md), [media tests](reviews/media-imports.md) and [cross-device recovery rehearsal](reviews/device-restore.md). Verify the upgrade with a backup from the previous build. Do not uninstall a vault as an upgrade step.
+- Start with the [manual device checklist](reviews/manual-device-checks.md). Complete the [offline checks](reviews/offline-release.md), [media tests](reviews/media-imports.md) and [cross-device recovery rehearsal](reviews/device-restore.md). Verify the upgrade with a backup from the previous build. Do not uninstall a vault as an upgrade step.
 - Keep preview warnings, the fallback for unsupported media and honest limitations on deletion, recovery and exports. Keep personal media out of the preview until device tests and independent security review pass.
 - Record the tested Xcode and simulator versions. The [CI workflow](../.github/workflows/ios.yml) selects Xcode 26.6, the version in the [passing main build](https://github.com/denelbjohn18/vault/actions/runs/51665725833). Recheck the selected version when the hosted image changes. Local [Personal Team signing](https://developer.apple.com/help/account/basics/about-your-developer-account/) is for device testing. Profiles expire after seven days.
 

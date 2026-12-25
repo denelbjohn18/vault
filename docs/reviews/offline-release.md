@@ -29,7 +29,7 @@ To repeat, use two temporary source snapshots and a new disposable simulator. In
 
 The local disclosure reader makes the privacy notice, preview terms, code license and branding policy available from the welcome screen and Settings without opening a browser. See [checking the text in a build](../legal/release-checklist.md#checking-the-text-in-a-build) for the stricter pre-sharing check. The development-signed preview matched both draft documents and the license files. The strict check rejected the unfinished draft, as intended. A disposable copy failed each time a notice, the branding policy, or a code, icon or font license was changed.
 
-A second simulator run verified the [revised drafts](https://github.com/denelbjohn18/vault/commit/e15cdf356743672dcf9a046a7015b33c39b13186) before and after setup. The signed development archive matched both drafts. The package check rejected copies containing either internal publication checklist. The offline reader strips links, so the two provider policy addresses still need an accessible presentation before sharing.
+A second simulator run verified the [revised drafts](https://github.com/denelbjohn18/vault/commit/e15cdf356743672dcf9a046a7015b33c39b13186) before and after setup. The signed development archive matched both drafts. The package check rejected copies containing either internal publication checklist. This earlier reader hid the two provider policy addresses. The [library update checks](#library-update-checks) cover their presentation.
 
 The combined Files and idle test saved a synthetic backup locally, rehearsed it and restored it in a fresh test store. With **Hide filenames** enabled, selecting that same file for ordinary import showed **Private item 1**. The accessibility tree contained no original filename. The real one-minute timeout dismissed the import review, which stayed closed after unlocking. This test does not check every animation frame or hide names inside the system picker.
 
@@ -48,6 +48,25 @@ A separate `VAULT_SCALE_REHEARSAL` run passed on the iPhone 16e simulator after 
 The simulator run passed 94 app tests in 13 suites with `VAULT_LIVE_REHEARSAL` enabled and nine standard UI tests. Coverage included one genuine paired resource made from synthetic inputs, the silent motion track, corrupted and missing resources, intact-part export, PDF first-page rendering, restoration of folder membership and favorites, and both older storage layouts. A failed version 2 write left the original slot intact. The unsigned Release bundle passed content checks. Final disclosure mode rejected the draft as expected.
 
 The [storage review](streaming-storage.md#current-library-format) describes the local format change. Keep a verified backup made by the older build before upgrading. Do not downgrade over a rewritten vault.
+
+## Library update checks
+
+[GitHub Actions on main](https://github.com/denelbjohn18/vault/actions/runs/51749577545) passed for `954ba65` with Xcode 26.6, 93 Swift tests, nine UI tests and eight Python checks. The local follow-up below used Xcode 27.3 and additional tests.
+
+An independent automated source review compared `79ca11b` with `954ba65` for Trash, backup exclusions, recovery, lock behavior and disclosures. It identified two low-severity issues in the changed code. The locations below refer to the reviewed revision. Local commit `b910fd2` addresses both. An independent human assessment of the release candidate remains open.
+
+| Severity | Location (file:line) | Finding |
+| --- | --- | --- |
+| Low | `Vault/LibraryView.swift:629–631,661–665` | A damaged Live Photo could appear wholly unavailable in Trash. After Check originals identifies a remaining part, the row names the part and the delete confirmation explains how to cancel, restore and save it. |
+| Low | `Vault/ExportReview.swift:231–234,258–263`, `Vault/SettingsView.swift:145` | Review omitted the sound warning for a surviving motion file. The single-video warning and guide now mention recorded sound. |
+
+For the candidate at `dacd8b7`, the iPhone 16e simulator on iOS 26.5 passed 95 tests in 13 suites with the synthetic Live Photo integration enabled. The damage test checks both surviving parts, loss of both parts, confirmation without filenames, blocked sharing from Trash and restored video bytes. The 10,000-item round trip passed again.
+
+The iPhone and 11-inch iPad Pro simulators (iOS 26.5 and iPadOS 27.2) both passed the privacy and Trash UI tests. The reader shows both support policy addresses as selectable text without launching a browser. UI tests locate the addresses before setup at large text size and again in Settings at the default size. Verify text selection and VoiceOver on hardware.
+
+The optimized upgrade test started on `79ca11b` with two synthetic originals and a recovered pattern. The candidate read the old vault, reviewed the favorite for export, moved it to Trash, locked and relaunched, restored the favorite, verified both originals and locked again. The two encrypted object paths and bytes matched the pre-upgrade copy. Only the catalog file changed. The first automation attempt looked for Favorites while still in Settings. Returning to Files fixed the test, and a fresh upgrade passed end to end.
+
+The development-signed Release archive passed signature, profile, entitlement, bundle and disclosure-content checks. The final disclosure check correctly rejected the draft. The package check rejected eight changed disposable copies covering a tracking prompt, transport exception, file sharing, missing microphone description, both changed notices, changed manifest and a test marker. The first run missed an appended marker. The checker now reads the executable bytes directly and the repeat passed. Ten Python tests passed. This evidence covers local development signing only.
 
 ## Follow-up review of `c69923a`
 
@@ -70,6 +89,8 @@ A separate automated reviewer compared this commit with `75d9f53`. This review c
 After the Files test on a disposable iPhone simulator at `c69923a`, the test placed synthetic movie, image and backup markers in a fresh subdirectory of `tmp/VaultTransfers` and a control file alongside that directory. Terminating the app left the three markers present. On relaunch, Vault removed the transfer folder. The control file and all 12 files in the isolated practice stores were byte-for-byte unchanged. This tests cleanup of abandoned files. It does not demonstrate recovery of an interrupted recording or permanent erasure.
 
 ### Simulator network observations
+
+During the library update tests, the host sampled the simulator Vault process 203 times across four instances. No IPv4 or IPv6 socket was visible in 92 hosted samples or 111 UI samples during the privacy and Trash flows. These counts describe open file descriptors at sample time. No addresses or packet contents were retained.
 
 During automated iPhone 16e tests on iOS 26.5 at `c69923a`, the host sampled open file descriptor types for the Vault executable in the disposable simulator. The tests canceled a plaintext export, opened the privacy notice, saved an encrypted backup to On My iPhone, tested it, and restored it into a fresh test vault. Both originals appeared. No IPv4 or IPv6 sockets were visible in 283 successful samples across five Vault processes over 210 seconds. One read was unavailable. No addresses or packet contents were retained.
 
@@ -114,7 +135,7 @@ Use Xcode’s Vault scheme and **⌘U** on a disposable simulator. For the opt-i
 | Additional check | Setup and expected result |
 | --- | --- |
 | Files | On an empty English-language iPhone simulator, set `VAULT_FILES_REHEARSAL` and run `VaultUITests/testSaveAndRestoreThroughLocalFiles`. Save to On My iPhone, rehearse, return to the open vault and restore the same archive into a fresh test store. Also enable `VAULT_IDLE_REHEARSAL` to verify hidden filenames through idle lock during import review. |
-| Debug upgrade | On a fresh simulator run the previous build’s `testImportLockUnlockAndRelaunch` with the test-only `VAULT_UI_TEST_ID` used by `testOpenUpgradedVault`. Change only the old UI test harness. Install over it, without deleting app data. Enable `VAULT_UPGRADE_REHEARSAL` in the candidate and run `testOpenUpgradedVault`. Check both entries, the favorite, export review and lock. This uses an isolated test directory and Keychain service. |
+| Debug upgrade | On a fresh simulator run the previous build’s `testImportLockUnlockAndRelaunch` with the test-only `VAULT_UI_TEST_ID` used by `testOpenUpgradedVault`. Change only the old UI test harness. Install over it, without deleting app data. Enable `VAULT_UPGRADE_REHEARSAL` in the candidate and run `testOpenUpgradedVault`. Check both entries, the favorite, export review, first catalog rewrite, Trash after relaunch, restore and original verification. This uses an isolated test directory and Keychain service. |
 | Idle lock | Set `VAULT_IDLE_REHEARSAL` and run `testIdleLockFromGuide`. Choose 1 minute. Interact after 35 seconds and confirm the guide stays open past the original deadline. Wait for the renewed deadline, verify lock and reopen. Also run `testIdleUnlockDraftExpires` for the locked screen. |
 | Privacy notice | Run `testOfflinePrivacyNoticeBeforeAndAfterSetup`. Check that the notice loads in the welcome sheet at extra-large text size. Open the terms and return. In Settings also navigate to the code license and branding policy, return to the notice, scroll to the contact, dismiss it and lock. |
 | Trash | Run `testTrashRestoreAndConfirmedBatchDeletion`. Cancel the first move, restore a single item, verify originals, select all, cancel the first purge, confirm deletion and reopen the empty vault. |
@@ -135,6 +156,8 @@ python3 scripts/check-release.py "$work/Vault.xcarchive"
 [The package check](../../scripts/check-release.py) examines the build platform, camera and microphone usage descriptions, backup type, privacy manifest, required API reasons, both disclosures, license files, reserved branding, fixture bytes, direct framework links and test artifacts. For an existing Apple Development archive, run `python3 scripts/check-release.py --development-signed /path/to/Vault.xcarchive` to check the local signature, Vault bundle ID, embedded profile, signer membership, expiry and signed entitlements. Run `python3 -B scripts/test_release.py` to exercise the identity policy with synthetic inputs. This check expects development debugging access. The publishing team, distribution signature, runtime traffic and compliance need separate verification. Remove the temporary build products when finished.
 
 ## Before family distribution
+
+Use the [step-by-step device checklist](manual-device-checks.md) with disposable data. Back up the old build before installing an update.
 
 | Area | Outstanding evidence |
 | --- | --- |
