@@ -10,7 +10,7 @@ Finish the native SwiftUI app on iPhone and iPad. Keep the app free and offline 
 
 ## Before sharing outside development
 
-The official app is free for adults aged 18 and over. Denel B John publishes as an individual in India and receives privacy requests at **vault@denelbjohn.in**. Review the Indian law and competent Mumbai court provisions with the mandatory local rights exceptions. Complete the [publication review](legal/publication-review.md), including support handling, complaint response, retention, languages, providers, transfers and appropriate incident response. Review any obligations of the existing support address and public repository separately from release timing.
+The official app is free for adults aged 18 and over. The publisher receives privacy requests at **vault@denelbjohn.in**. Review the choice of Indian law, mandatory local rights and the proposed removal of a specific court. Complete the [publication review](legal/publication-review.md), including support handling, complaint response, retention, languages, providers, transfers and appropriate incident response. Review any obligations of the existing support address and public repository separately from release timing.
 
 Use the actual first-sharing date in both approved documents, including if the first recipient is a private tester. Remove draft markers only after approval. Rebuild and compare bundled copies with the approved sources using the [disclosure checks](legal/release-checklist.md). Verify privacy behavior with the signed build. Record independent review findings, fixes and retests against the actual candidate.
 

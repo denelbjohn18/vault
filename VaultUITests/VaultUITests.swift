@@ -31,6 +31,10 @@ final class VaultUITests: XCTestCase {
         tap("Lock vault")
         expectText("unlock.")
         XCTAssertFalse(app.staticTexts["your files."].exists)
+        tap("Back")
+        XCTAssertTrue(app.buttons["welcome.open"].waitForExistence(timeout: 12))
+        tap("welcome.open")
+        expectText("unlock.")
         enter(pattern, submit: "Unlock")
         expectText("your files.")
         XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
@@ -40,6 +44,9 @@ final class VaultUITests: XCTestCase {
         app.launch()
         expectText("unlock.")
         XCTAssertFalse(app.staticTexts["your files."].exists)
+        tap("Back")
+        tap("welcome.open")
+        expectText("unlock.")
         tap("Recover")
         enterWords()
         let replacement = Array(pattern.reversed())
@@ -51,6 +58,112 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Poppy field"].exists)
     }
 
+    func testDirectLockAcrossLibraryAndFolders() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        expectText("your files.")
+        for title in ["Search", "Trash", "Lock now"] {
+            XCTAssertTrue(app.buttons[title].wait(for: \.isHittable, toEqual: true, timeout: 5),
+                          "Expected \(title) directly on the library")
+        }
+        XCTAssertFalse(app.buttons["Library options"].exists)
+        capture("Library with direct actions")
+
+        app.buttons["Lock now"].tap()
+        expectText("unlock.")
+        XCTAssertFalse(app.staticTexts["your files."].exists)
+        enter(pattern, submit: "Unlock")
+        expectText("your files.")
+        tap("Folders")
+        expectText("folders.")
+        XCTAssertTrue(app.buttons["Lock now"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture("Folders with direct lock")
+
+        app.buttons["Lock now"].tap()
+        expectText("unlock.")
+        XCTAssertFalse(app.staticTexts["folders."].exists)
+        enter(pattern, submit: "Unlock")
+        expectText("your files.")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 10))
+        tap("Poppy field")
+        let photo = app.images["viewer.photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        let viewerLock = app.buttons["viewer.lock"]
+        XCTAssertTrue(viewerLock.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        viewerLock.tap()
+        expectText("unlock.")
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        enter(pattern, submit: "Unlock")
+        expectText("your files.")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 10))
+    }
+
+    func testLockFromImportExportAndBackup() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+
+        func lockAndReopen() {
+            tapVisibleLock()
+            enter(pattern, submit: "Unlock")
+            expectText("your files.")
+            XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["Night ferry"].exists)
+        }
+
+        tap("Add items")
+        tap("import.photos")
+        tap("import.review")
+        tap("import.back")
+        expectText("choose samples.")
+        tap("import.review")
+        expectText("review import.")
+        capture("Import review with lock")
+        lockAndReopen()
+
+        tap("Poppy field")
+        tap("export.viewer")
+        expectText("review export.")
+        capture("Export review with lock")
+        lockAndReopen()
+
+        tap("Settings")
+        tap("Backup & restore")
+        expectText("back up this vault.")
+        lockAndReopen()
+    }
+
+    func testDirectLibraryAndViewerActionsAtAccessibilitySize() {
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        defer { app.launchArguments = [] }
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        for title in ["Search", "Trash", "Lock now"] {
+            let action = app.buttons[title].firstMatch
+            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 5), "Unreachable action: \(title)")
+            XCTAssertTrue(app.frame.contains(action.frame))
+        }
+        capture("Library actions at accessibility size")
+        tap("Poppy field")
+        XCTAssertTrue(app.images["viewer.photo"].waitForExistence(timeout: 10))
+        expectText("1 of 2")
+        for title in ["viewer.lock", "Next item", "viewer.info", "viewer.edit", "export.viewer"] {
+            let action = app.buttons[title].firstMatch
+            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 5), "Unreachable action: \(title)")
+            XCTAssertTrue(app.frame.contains(action.frame))
+        }
+        app.buttons["Next item"].tap()
+        expectText("Through the arch")
+        expectText("2 of 2")
+        XCTAssertTrue(app.buttons["Previous item"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.buttons["Previous item"].tap()
+        expectText("Poppy field")
+        expectText("1 of 2")
+        capture("Viewer controls at accessibility size")
+    }
+
     func testFullScreenPhotoBrowsing() {
         beginSetup()
         openFirstImport()
@@ -59,10 +172,22 @@ final class VaultUITests: XCTestCase {
         tap("import.sample.1")
         tap("import.review")
         finishFirstImport()
+        capture("Photos library")
         tap("Poppy field")
         let photo = app.images["viewer.photo"]
         XCTAssertTrue(photo.waitForExistence(timeout: 10))
         let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        expectText("1 of 4")
+        XCTAssertTrue(app.buttons["viewer.lock"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["Previous item"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Next item"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.buttons["Next item"].tap()
+        expectText("Through the arch")
+        expectText("2 of 4")
+        XCTAssertTrue(app.buttons["Previous item"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.buttons["Previous item"].tap()
+        expectText("Poppy field")
+        expectText("1 of 4")
         capture("Photo controls")
         center.tap()
         XCTAssertTrue(app.buttons["Item details"].waitForNonExistence(timeout: 3))
@@ -70,6 +195,14 @@ final class VaultUITests: XCTestCase {
         center.doubleTap()
         XCTAssertTrue(app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
                                                    "viewer.photo", "250%")).firstMatch.waitForExistence(timeout: 4))
+        center.tap()
+        XCTAssertTrue(app.buttons["Item details"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                   "viewer.photo", "250%")).firstMatch.exists)
+        center.tap()
+        XCTAssertTrue(app.buttons["Item details"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                   "viewer.photo", "250%")).firstMatch.exists)
         center.doubleTap()
         XCTAssertTrue(app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
                                                    "viewer.photo", "100%")).firstMatch.waitForExistence(timeout: 4))
@@ -84,8 +217,274 @@ final class VaultUITests: XCTestCase {
         expectText("Night ferry")
         tap("viewer.thumbnail.0")
         expectText("Poppy field")
+        tap("viewer.info")
+        expectText("Photo information")
+        capture("Photo information")
+        tap("viewer.info.done")
+        tap("viewer.edit")
+        let saveCopy = app.buttons["editor.save"]
+        XCTAssertTrue(saveCopy.waitForExistence(timeout: 5))
+        XCTAssertFalse(saveCopy.isEnabled)
+        tap("editor.rotate")
+        XCTAssertTrue(saveCopy.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        capture("Photo editing")
+        tap("editor.save")
+        XCTAssertTrue(app.buttons["viewer.info"].waitForExistence(timeout: 15))
+        expectText("Poppy field")
         app.swipeDown()
         expectText("your files.")
+        XCTAssertTrue(app.buttons["Edited photo.png"].waitForExistence(timeout: 10))
+        tap("Edited photo.png")
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        tap("Back")
+        XCTAssertTrue(app.buttons["Poppy field"].exists)
+    }
+
+    func testPhotoFilmstripStaysSynchronizedWithPaging() {
+        beginSetup()
+        openFirstImport()
+        tap("import.photos")
+        tap("import.sample.12")
+        tap("import.sample.1")
+        tap("import.review")
+        finishFirstImport()
+        XCUIDevice.shared.orientation = .portrait
+        tap("Poppy field")
+        XCTAssertTrue(app.images["viewer.photo"].waitForExistence(timeout: 10))
+
+        let titles = ["Poppy field", "Through the arch", "Night ferry", "Blue hour"]
+        func expectSelection(_ index: Int) {
+            expectText(titles[index])
+            XCTAssertTrue(app.buttons["viewer.thumbnail.\(index)"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+            for position in titles.indices where position != index {
+                XCTAssertFalse(app.buttons["viewer.thumbnail.\(position)"].isSelected)
+            }
+        }
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+        expectSelection(0)
+
+        // Keep endpoint checks short: a long outward drag also invokes native zoom dismissal.
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 24, dy: 0)),
+                     withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectSelection(0)
+        // Release before halfway with no remaining velocity to cancel the page turn.
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -60, dy: 0)),
+                     withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectSelection(0)
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.2)
+        expectSelection(1)
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 60, dy: 0)),
+                     withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectSelection(1)
+        left.press(forDuration: 0.05, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.2)
+        expectSelection(0)
+
+        tap("viewer.thumbnail.2")
+        expectSelection(2)
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.2)
+        expectSelection(3)
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: -24, dy: 0)),
+                     withVelocity: .slow, thenHoldForDuration: 0.5)
+        expectSelection(3)
+
+        middle.tap()
+        XCTAssertTrue(app.buttons["viewer.info"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["viewer.thumbnail.3"].waitForNonExistence(timeout: 3))
+        middle.tap()
+        XCTAssertTrue(app.buttons["viewer.info"].waitForExistence(timeout: 3))
+        expectSelection(3)
+        tap("viewer.thumbnail.1")
+        expectSelection(1)
+        middle.tap()
+        XCTAssertTrue(app.buttons["viewer.info"].waitForNonExistence(timeout: 3))
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .slow, thenHoldForDuration: 0.2)
+        middle.tap()
+        XCTAssertTrue(app.buttons["viewer.info"].waitForExistence(timeout: 3))
+        expectSelection(2)
+        tap("viewer.thumbnail.0")
+        expectSelection(0)
+    }
+
+    func testPhotoPagingAndReturnToScrolledLibrary() {
+        beginSetup()
+        openFirstImport()
+        tap("import.photos")
+        // The first two samples are preselected. Selection order is the viewing order.
+        for id in [12, 1, 2, 3, 4, 5, 6, 7, 8, 9] { tap("import.sample.\(id)") }
+        tap("import.review")
+        tap("import.commit")
+        tap("import.viewFiles")
+        // Landscape requires scrolling even when all twelve samples fit in portrait.
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+
+        func reveal(_ item: XCUIElement, bottomInset: CGFloat = 90) {
+            let toolbarLock = app.buttons["Lock now"].firstMatch
+            XCTAssertTrue(toolbarLock.waitForExistence(timeout: 5))
+            let minY = max(app.frame.minY + 10, toolbarLock.frame.maxY + 6)
+            let visible = CGRect(x: app.frame.minX, y: minY, width: app.frame.width,
+                                 height: max(0, app.frame.maxY - bottomInset - 10 - minY))
+            for _ in 0..<8 {
+                if item.exists, item.isHittable, visible.contains(item.frame) { return }
+                let distance = item.exists ? max(-120, min(120, item.frame.midY - visible.midY)) : 120
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -distance)),
+                            withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            XCTAssertTrue(item.isHittable && visible.contains(item.frame), "Expected the whole photo tile to be visible")
+        }
+
+        let first = app.buttons["files.item.10"]
+        let anchor = app.buttons["files.item.4"]
+        let destination = app.buttons["files.item.5"]
+        XCTAssertTrue(first.waitForExistence(timeout: 12))
+        XCTAssertTrue(first.isHittable)
+        reveal(anchor)
+        XCTAssertTrue(destination.isHittable)
+        let scrolledFrame = anchor.frame
+        anchor.tap()
+
+        let photo = app.images["viewer.photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        let previous = app.buttons["Previous item"]
+        let next = app.buttons["Next item"]
+        XCTAssertTrue(previous.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(next.isHittable)
+        XCTAssertGreaterThan(previous.frame.minY, app.buttons["Back"].firstMatch.frame.maxY)
+        capture("Landscape viewer")
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+        for _ in 0..<3 {
+            right.press(forDuration: 0.05, thenDragTo: left)
+            expectText("Evening walk")
+            left.press(forDuration: 0.05, thenDragTo: right)
+            expectText("Blue shutters")
+        }
+        right.press(forDuration: 0.05, thenDragTo: left)
+        expectText("Evening walk")
+
+        middle.doubleTap()
+        let zoomed = app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                     "viewer.photo", "250%")).firstMatch
+        XCTAssertTrue(zoomed.waitForExistence(timeout: 5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(zoomed.exists)
+        XCTAssertTrue(app.buttons["viewer.info"].exists)
+        tap("export.viewer")
+        tap("export.cancel")
+        XCTAssertTrue(zoomed.waitForExistence(timeout: 5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(zoomed.exists)
+        XCTAssertTrue(app.buttons["viewer.info"].exists)
+        middle.doubleTap()
+        let fitted = app.images.matching(NSPredicate(format: "identifier == %@ AND value == %@",
+                                                     "viewer.photo", "100%")).firstMatch
+        XCTAssertTrue(fitted.waitForExistence(timeout: 5))
+
+        // A small drag released at rest must return to the viewer instead of dismissing.
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 24)),
+                     withVelocity: .slow, thenHoldForDuration: 0.35)
+        XCTAssertTrue(app.buttons["viewer.info"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        expectText("Evening walk")
+        middle.press(forDuration: 0.05,
+                     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)),
+                     withVelocity: .slow, thenHoldForDuration: 0)
+
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(anchor.frame.minY, scrolledFrame.minY, accuracy: 3)
+        XCTAssertEqual(anchor.frame.minX, scrolledFrame.minX, accuracy: 3)
+        destination.tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        expectText("Evening walk")
+        tap("Back")
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 5))
+
+        // Search presents the same viewer from a nested navigation route.
+        tap("Search")
+        expectText("search.")
+        let searchAnchor = app.buttons["search.item.4"]
+        reveal(searchAnchor, bottomInset: 0)
+        searchAnchor.tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        middle.doubleTap()
+        XCTAssertTrue(zoomed.waitForExistence(timeout: 5))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 90)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(zoomed.exists)
+        XCTAssertTrue(app.buttons["viewer.info"].exists)
+        middle.doubleTap()
+        XCTAssertTrue(fitted.waitForExistence(timeout: 5))
+        middle.press(forDuration: 0.05,
+                     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)),
+                     withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        expectText("search.")
+        XCTAssertTrue(searchAnchor.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        tap("Back")
+        expectText("your files.")
+
+        // Moving to an offscreen item must reveal its source before returning.
+        for _ in 0..<4 where !first.isHittable { app.swipeDown() }
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        first.tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        for title in ["Through the arch", "Night ferry", "Blue hour", "Lemon grove", "The breakers",
+                      "Blue shutters", "Evening walk", "First coffee", "Bike ride", "The headland", "Quiet sky"] {
+            right.press(forDuration: 0.05, thenDragTo: left)
+            expectText(title)
+        }
+        middle.press(forDuration: 0.05,
+                     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)),
+                     withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["files.item.9"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    func testPhotoReturnsToNewOffscreenTile() {
+        beginSetup()
+        openFirstImport()
+        tap("import.photos")
+        for id in [12, 1, 2, 3, 4, 5, 6, 7, 8, 9] { tap("import.sample.\(id)") }
+        tap("import.review")
+        tap("import.commit")
+        tap("import.viewFiles")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+
+        let first = app.buttons["files.item.10"]
+        let destination = app.buttons["files.item.9"]
+        XCTAssertTrue(first.waitForExistence(timeout: 12))
+        XCTAssertTrue(first.isHittable)
+        if destination.exists { XCTAssertGreaterThan(destination.frame.minY, app.frame.height - 90) }
+        first.tap()
+        let photo = app.images["viewer.photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10))
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let left = app.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        let right = app.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5))
+        for title in ["Through the arch", "Night ferry", "Blue hour", "Lemon grove", "The breakers",
+                      "Blue shutters", "Evening walk", "First coffee", "Bike ride", "The headland", "Quiet sky"] {
+            right.press(forDuration: 0.05, thenDragTo: left)
+            expectText(title)
+        }
+        middle.press(forDuration: 0.05,
+                     thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88)),
+                     withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(photo.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(destination.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let usableViewport = CGRect(x: app.frame.minX, y: app.frame.minY + 10,
+                                    width: app.frame.width, height: app.frame.height - 110)
+        let visiblePhoto = destination.frame.intersection(usableViewport)
+        XCTAssertGreaterThan(visiblePhoto.width, 0)
+        XCTAssertGreaterThanOrEqual(visiblePhoto.height, min(destination.frame.height, usableViewport.height) * 0.85)
     }
 
     #if VAULT_PORTRAIT_REHEARSAL && targetEnvironment(simulator)
@@ -108,18 +507,95 @@ final class VaultUITests: XCTestCase {
         item.tap()
         let photo = app.images["viewer.photo"]
         XCTAssertTrue(photo.waitForExistence(timeout: 8))
+        XCTAssertLessThanOrEqual(photo.frame.width, app.frame.width)
+        XCTAssertEqual(photo.frame.height / photo.frame.width, 16.0 / 9.0, accuracy: 0.02)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Item details"].waitForNonExistence(timeout: 3))
         XCTAssertEqual(photo.frame.width, app.frame.width, accuracy: 2)
         XCTAssertEqual(photo.frame.height, app.frame.width * 16 / 9, accuracy: 2)
         capture("Portrait test")
         photo.pinch(withScale: 2, velocity: 2)
         XCTAssertGreaterThan(photo.frame.width, app.frame.width)
+        let initialZoom = photo.frame.width / app.frame.width
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(app.frame.width > app.frame.height)
-        XCTAssertEqual(photo.frame.height, app.frame.height, accuracy: 2)
-        XCTAssertEqual(photo.frame.width, app.frame.height * 9 / 16, accuracy: 2)
+        XCTAssertEqual(photo.frame.height / app.frame.height, initialZoom, accuracy: 0.03)
+        XCTAssertEqual(photo.frame.height / photo.frame.width, 16.0 / 9.0, accuracy: 0.02)
     }
     #endif
+
+    func testSelectionActionsStayAvailableWhenScrolled() {
+        beginSetup()
+        openFirstImport()
+        tap("import.photos")
+        for id in [12, 1, 2, 3, 4, 5, 6, 7, 8, 9] { tap("import.sample.\(id)") }
+        tap("import.review")
+        finishFirstImport()
+        tap("Select")
+        tap("Select all")
+        expectText("12 selected.")
+        let share = app.buttons["export.selection"]
+        let move = app.buttons["Move to folder"]
+        XCTAssertTrue(share.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // All twelve samples can fit in portrait. Force an actual scroll before
+        // comparing the position of the pinned controls.
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        let selected = app.buttons.matching(NSPredicate(format: "selected == YES"))
+        let first = selected["files.item.10"]
+        let last = selected["files.item.9"]
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let firstPosition = share.frame.midY
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        for _ in 0..<5 where !last.isHittable {
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        capture("Landscape selection actions")
+        XCTAssertFalse(first.isHittable)
+        XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(move.isHittable && share.isHittable)
+        XCTAssertEqual(share.frame.midY, firstPosition, accuracy: 2)
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertLessThan(app.frame.width, app.frame.height)
+        capture("Selection actions")
+        share.tap()
+        expectText("review export.")
+        tap("export.cancel")
+        tap("Move to folder")
+        expectText("move to.")
+        tap("New folder")
+        let field = app.textFields["Folder name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap()
+        field.typeText("Trip")
+        tap("Create folder")
+        let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trip'")).firstMatch
+        XCTAssertTrue(trip.waitForExistence(timeout: 8))
+        trip.tap()
+        expectText("your files.")
+        tap("Folders")
+        XCTAssertTrue(trip.waitForExistence(timeout: 8))
+        trip.tap()
+        XCTAssertTrue(app.buttons["folder.item.10"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["folder.item.9"].exists)
+        capture("Folder contents")
+        tap("folder.item.10")
+        XCTAssertTrue(app.images["viewer.photo"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        for title in ["viewer.lock", "Next item", "Previous item", "export.viewer", "viewer.edit"] {
+            let action = app.buttons[title]
+            XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(app.frame.contains(action.frame))
+        }
+        capture("Landscape folder photo")
+        tap("Back")
+        XCTAssertTrue(app.buttons["folder.item.10"].waitForExistence(timeout: 10))
+        tapVisibleLock()
+    }
 
     func testTrashRestoreAndConfirmedBatchDeletion() {
         beginSetup()
@@ -166,13 +642,26 @@ final class VaultUITests: XCTestCase {
         beginSetup()
         enter(pattern, submit: "Confirm pattern")
         let copy = app.buttons["setup.copy"]
+        let words = app.staticTexts["setup.words"]
+        XCTAssertTrue(words.waitForExistence(timeout: 8))
+        let original = words.label
         tap("setup.copy")
         XCTAssertEqual(copy.label, "Copied")
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(copy.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let unchanged = words.label == original && !original.isEmpty
+        XCTAssertTrue(unchanged)
+        XCTAssertFalse(app.staticTexts["unlock."].exists)
         tap("Generate new words")
         XCTAssertEqual(copy.label, "Copy words")
         tap("setup.saved")
         XCTAssertTrue(app.secureTextFields["words.entry"].waitForExistence(timeout: 12))
         XCTAssertFalse(copy.exists)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        expectText("unlock.")
+        XCTAssertFalse(words.exists)
     }
 
     func testCancelInFilesKeepsOriginal() {
@@ -224,7 +713,9 @@ final class VaultUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["backup.files"].isEnabled)
         field.tap()
-        field.typeText(recoveryWords)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText(recoveryWords + "\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         tap("backup.files")
     }
 
@@ -281,7 +772,7 @@ final class VaultUITests: XCTestCase {
         XCTAssertTrue(app.buttons["import.viewFiles"].waitForExistence(timeout: 90))
         tap("import.viewFiles")
         tap("Files")
-        expectText("Imported")
+        expectText("your files.")
         XCTAssertTrue(app.buttons["Entry-0000.txt"].waitForExistence(timeout: 12))
         app.swipeUp()
         app.swipeDown()
@@ -297,7 +788,7 @@ final class VaultUITests: XCTestCase {
         tap("Back")
         tap("Lock now")
         enter(pattern, submit: "Unlock")
-        expectText("Imported")
+        expectText("your files.")
         tap("Settings")
         tap("Vault storage")
         let capacity = app.descendants(matching: .any)["storage.capacity"].firstMatch
@@ -347,7 +838,7 @@ final class VaultUITests: XCTestCase {
         expectText("2 items from Photos")
         tap("import.commit")
         tap("import.viewFiles")
-        expectText("Imported")
+        expectText("your files.")
         let movie = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Video'")).firstMatch
         XCTAssertTrue(movie.waitForExistence(timeout: 12))
         movie.tap()
@@ -388,13 +879,13 @@ final class VaultUITests: XCTestCase {
         expectText("1 item from Files")
         tap("import.commit")
         tap("import.viewFiles")
-        expectText("Imported")
+        expectText("your files.")
         tap("Lock now")
         enter(pattern, submit: "Unlock")
         XCTAssertTrue(movie.waitForExistence(timeout: 12))
         requestFileBackup()
         saveAndRestoreLocalArchive()
-        expectText("Imported")
+        expectText("your files.")
         let restoredVideos = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Video'"))
         XCTAssertEqual(restoredVideos.count, 2)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Photo'")).firstMatch.exists)
@@ -483,7 +974,7 @@ final class VaultUITests: XCTestCase {
         continueAfterFailure = false
         recoveryWords = "one two three four five six seven eight nine"
         restoreLocalArchive(prefix: "VaultTestReturn", location: "On My iPad")
-        expectText("Imported")
+        expectText("your files.")
         let pair = app.buttons.matching(NSPredicate(format: "value BEGINSWITH 'Live Photo' AND value CONTAINS 'Favorite'"))
         XCTAssertEqual(pair.count, 1)
         pair.firstMatch.tap()
@@ -641,6 +1132,68 @@ final class VaultUITests: XCTestCase {
     }
     #endif
 
+    func testWelcomeActions() {
+        continueAfterFailure = false
+        app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.buttons["Create vault"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["welcome.open"].exists)
+        XCTAssertFalse(app.buttons["I have a vault"].exists)
+        XCTAssertFalse(app.buttons["Close"].exists)
+        XCTAssertFalse(app.buttons["Back"].exists)
+        tap("Create vault")
+        expectText("your pattern.")
+        tap("Back")
+        tap("welcome.restore")
+        expectText("restore a backup.")
+        tap("Back")
+        tap("welcome.terms")
+        expectText("notice.terms.md")
+        tap("Close terms and conditions")
+        tap("welcome.privacy")
+        expectText("notice.privacy.md")
+        tap("Close privacy notice")
+        XCTAssertTrue(app.buttons["Create vault"].waitForExistence(timeout: 12))
+
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        expectText("unlock.")
+        // The lock screen enters the accessibility tree before the foreground transition ends.
+        XCTAssertTrue(app.buttons["Back"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        tap("Back")
+        XCTAssertTrue(app.buttons["Create vault"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["welcome.open"].exists)
+        tap("Back")
+        expectText("unlock.")
+    }
+
+    func testWelcomeLinksAtAccessibilitySize() {
+        continueAfterFailure = false
+        app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+        let privacy = app.buttons["welcome.privacy"]
+        let terms = app.buttons["welcome.terms"]
+        XCTAssertTrue(terms.waitForExistence(timeout: 12))
+        XCTAssertTrue(privacy.exists)
+        XCTAssertGreaterThanOrEqual(privacy.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(terms.frame.height, 44)
+        XCTAssertFalse(privacy.frame.intersects(terms.frame))
+        tap("welcome.terms")
+        expectText("notice.terms.md")
+        expectText("Protecting your files")
+        expectText("Your legal rights")
+        tap("View privacy")
+        expectText("notice.privacy.md")
+        expectText("How to delete your files")
+        expectText("If you email support")
+        expectText("https://improvmx.com/transparency/privacy-policy/")
+        expectText("https://policies.google.com/privacy")
+        tap("Close privacy notice")
+        tap("welcome.privacy")
+        expectText("notice.privacy.md")
+    }
+
     func testOfflinePrivacyNoticeBeforeAndAfterSetup() {
         continueAfterFailure = false
         app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
@@ -656,7 +1209,7 @@ final class VaultUITests: XCTestCase {
         tap("Back to privacy")
         expectText("notice.privacy.md")
         tap("Close privacy notice")
-        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Create vault"].waitForExistence(timeout: 12))
         app.terminate()
         app.launchArguments = []
         beginSetup()
@@ -748,10 +1301,9 @@ final class VaultUITests: XCTestCase {
         continueAfterFailure = false
         app.launchEnvironment["VAULT_UI_TEST_ID"] = UUID().uuidString
         app.launch()
-        XCTAssertTrue(app.buttons["Begin"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Create vault"].waitForExistence(timeout: 12))
         capture("Welcome")
-        tap("Begin")
-        capture("Pattern")
+        tap("Create vault")
         enter(pattern, submit: "Continue")
     }
 
@@ -788,7 +1340,10 @@ final class VaultUITests: XCTestCase {
         let field = app.secureTextFields["words.entry"]
         XCTAssertTrue(field.waitForExistence(timeout: 12))
         field.tap()
-        field.typeText(recoveryWords)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        // Return invokes the field's Done action without an offscreen keyboard-button lookup.
+        field.typeText(recoveryWords + "\n")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
         tap("words.submit")
     }
 
@@ -808,10 +1363,21 @@ final class VaultUITests: XCTestCase {
     }
 
     private func capture(_ title: String) {
-        let image = XCTAttachment(screenshot: app.screenshot())
+        // Cropping to the app's portrait coordinates can clip landscape captures.
+        let image = XCTAttachment(screenshot: app.frame.width > app.frame.height
+            ? XCUIScreen.main.screenshot() : app.screenshot())
         image.name = title
         image.lifetime = .keepAlways
         add(image)
+    }
+
+    private func tapVisibleLock() {
+        // A full-screen transition can leave the previous screen in the query tree.
+        let locks = app.buttons.matching(NSPredicate(format: "label == %@", "Lock now"))
+        let visible = locks.allElementsBoundByIndex.filter(\.isHittable)
+        XCTAssertEqual(visible.count, 1, "Expected one directly tappable padlock")
+        visible.first?.tap()
+        expectText("unlock.")
     }
 
     private func tap(_ name: String) {

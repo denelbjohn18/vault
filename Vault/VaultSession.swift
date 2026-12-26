@@ -5,7 +5,7 @@ import Observation
 @MainActor @Observable
 final class VaultSession {
     enum Route {
-        case startup, welcome, unlock, unknown, recover
+        case startup, welcome(fromUnlock: Bool), unlock, unknown, recover
         case draw, confirm, words, verifyWords, storage
         case library(SampleLibrary, isNew: Bool)
         case backup(SampleLibrary), restore
@@ -18,14 +18,17 @@ final class VaultSession {
     private(set) var preparedFile: BackupFile?
     private(set) var transferStatus: String?
     private var generation = UUID()
-    private var hasExistingVault = false
+    private(set) var hasExistingVault = false
     private var recovery: String?
     private var copiedChange: Int?
     private let pasteboard: UIPasteboard
     private(set) var pendingPattern: [Int] = []
     private(set) var words = ""
     private(set) var route: Route = .startup {
-        didSet { scheduleLock() }
+        didSet {
+            wordsReturnBy = nil
+            scheduleLock()
+        }
     }
     enum IdleLimit: Int, CaseIterable {
         case one = 1, two = 2, five = 5
@@ -39,6 +42,8 @@ final class VaultSession {
     }
     @ObservationIgnored private var idleTask: Task<Void, Never>?
     @ObservationIgnored private(set) var idleDeadline: ContinuousClock.Instant?
+    private(set) var wordsReturnBy: ContinuousClock.Instant?
+    private static let wordsLifetime = 60
     @ObservationIgnored private var recording = false
     private(set) var operation: Task<Void, Never>?
     var hideTrail: Bool {
@@ -75,14 +80,35 @@ final class VaultSession {
             let existing = try await self.store.hasVaults()
             try Task.checkCancellation()
             self.hasExistingVault = existing
-            self.route = existing ? .unlock : .welcome
+            self.route = existing ? .unlock : .welcome(fromUnlock: false)
         }
     }
 
     func activity(at time: ContinuousClock.Instant = .now) {
-        guard let deadline = idleDeadline else { return }
+        guard wordsReturnBy == nil, let deadline = idleDeadline else { return }
         if time >= deadline { lock() }
         else { scheduleLock(at: time) }
+    }
+
+    func enterBackground(at time: ContinuousClock.Instant = .now) {
+        // Only uncommitted creation can pause. Never retain access to a vault.
+        guard case .words = route, recovery == nil, selectedFile == nil, operation == nil,
+              !pendingPattern.isEmpty, RecoveryWords.validLength(words), let idleDeadline else {
+            lock()
+            return
+        }
+        store.lock()
+        let limit = wordsReturnBy ?? time.advanced(by: .seconds(Self.wordsLifetime))
+        wordsReturnBy = min(limit, idleDeadline)
+        armTimer()
+    }
+
+    func becomeActive(at time: ContinuousClock.Instant = .now) {
+        guard let deadline = wordsReturnBy else { return }
+        // The process may have been suspended before the timer got to run.
+        guard time < deadline else { cancelSetup(); return }
+        wordsReturnBy = nil
+        armTimer()
     }
 
     func recordingChanged(_ active: Bool) {
@@ -92,20 +118,23 @@ final class VaultSession {
     }
 
     private func scheduleLock(at time: ContinuousClock.Instant = .now) {
+        switch route {
+        case .welcome, .unlock, .startup: idleDeadline = nil
+        case .library where recording: idleDeadline = nil
+        default: idleDeadline = time.advanced(by: idleLimit.duration)
+        }
+        armTimer()
+    }
+
+    private func armTimer() {
         idleTask?.cancel()
         idleTask = nil
-        idleDeadline = nil
-        switch route {
-        case .welcome, .unlock, .startup: return
-        case .library where recording: return
-        default: break
-        }
-        let deadline = time.advanced(by: idleLimit.duration)
-        idleDeadline = deadline
+        guard let deadline = wordsReturnBy ?? idleDeadline else { return }
         idleTask = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
-            guard !Task.isCancelled, self?.idleDeadline == deadline else { return }
-            self?.lock()
+            guard !Task.isCancelled, let self else { return }
+            if self.wordsReturnBy != nil { self.cancelSetup() }
+            else { self.lock() }
         }
     }
 
@@ -131,9 +160,9 @@ final class VaultSession {
         route = .unlock
     }
 
-    func welcome() {
+    func welcome(fromUnlock: Bool = false) {
         lock()
-        route = .welcome
+        route = .welcome(fromUnlock: fromUnlock)
     }
 
     func begin() {
@@ -198,7 +227,8 @@ final class VaultSession {
         guard case .words = route, RecoveryWords.validLength(words) else { return false }
         let before = pasteboard.changeCount
         pasteboard.setItems([[UTType.utf8PlainText.identifier: words]],
-                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(60)])
+                            options: [.localOnly: true,
+                                      .expirationDate: Date().addingTimeInterval(TimeInterval(Self.wordsLifetime))])
         let after = pasteboard.changeCount
         guard after != before else {
             notice = "Couldn’t copy your recovery words. Write them down in order."

@@ -1,91 +1,53 @@
-# Vault privacy policy
+# Privacy and deletion
 
-**Effective date:** This notice will take effect when the developer first shares Vault with another person.
+**Vault works offline.** It doesn’t send your files, pattern, recovery words or activity to the developer. There’s no account, advertising, tracking, analytics or automatic cloud backup.
 
-**Draft for the offline development preview.** Use replaceable files. Vault is developed and published by **Denel B John**, an independent developer in India. Independent legal review is pending.
-
-## Who Vault is for
-
-Vault is intended for people aged **18 and over**, worldwide. People under 18 should not use the app. Vault does not collect dates of birth or verify ages. If you believe someone under 18 has sent personal information to the support address, contact the developer so it can be reviewed and handled under applicable law.
+**Draft for the development preview.** Use only files you can replace. Vault is for people aged **18 and over**. It doesn’t check your age.
 
 ## What stays on your device
 
-Vault works without an account. The app has no developer server, analytics, advertising or tracking. Vault does not send the developer your files, patterns, recovery words or activity. It has no automatic cloud backup or device sync.
+Vault encrypts your saved files, filenames, folders and favorites. File counts, sizes and dates may still be visible on the device. Vault keeps a random value for this installation in Keychain and stores lock preferences and retry delays locally.
 
-Vault encrypts the copies it saves, including their names, folder structure, favorites and per-vault display settings. Someone inspecting device storage may still see file counts, sizes and change times. The practice pictures bundled with the app are public.
+**Importing makes a copy.** Originals stay in Photos or Files. Selected folders can include hidden files. Live Photos can include sound. Files may contain location data. Your storage provider may download or sync items you select.
 
-Your pattern or nine recovery words can unlock a vault. Vault stores a random device-specific value in the device’s Keychain. The idle timeout, pattern-trail preference and retry delay information are separate app preferences. Vault detects activity to reset the idle timer without saving what you typed or touched.
+**Camera and microphone.** Vault asks for camera access when you choose to capture something and microphone access only for video with sound. You can revoke either permission in Settings. Vault doesn’t save captures to Photos.
 
-## Photos, files and folders
+During recording, video is temporarily unencrypted in protected app storage. Vault encrypts it before review. Temporary exports can also be unencrypted. Interruptions can delay cleanup.
 
-Vault receives items you select in the system pickers. A folder import can include hidden files and subfolders. A Live Photo includes its image, motion and any recorded sound. Files can contain location, camera and other metadata. Importing leaves the source copies where they were.
+## What you copy or share
 
-**Hide filenames** replaces names in import review and the library. Folder names can still appear. System pickers can show original names.
+**Copy words** puts your recovery words on this device’s clipboard for up to one minute. Apps you paste into can keep them. During setup, you can switch apps from the screen showing your new words. Vault keeps the unfinished setup in memory for up to one minute while you’re away. Open vaults still lock immediately.
 
-Photos and Files providers can download items or sync destinations under their own settings. To stay offline, select downloaded items and use a local folder or a connected drive. A provider may supply an edited or converted copy.
+**Backups** are encrypted. Anyone with the backup and its nine words can open it, even after you change your pattern. Keep them separate.
 
-## Camera and microphone
+**Exports** are unencrypted. They can include filenames, location and sound. Hiding filenames in Vault doesn’t remove details embedded in a file.
 
-Vault asks for camera access when you choose a capture mode. Only video with sound requests microphone access. You can choose **Record without sound** instead. To change permissions, use the device’s Settings app.
+Vault locks when it detects recording or mirroring of your screen. Screenshots can still capture what’s visible. Apple may receive diagnostics according to your device settings.
 
-Vault handles stills in memory. Video is temporarily recorded as an unencrypted movie in a protected app folder excluded from device backup. After recording stops, Vault removes the filename and encrypts the clip before review. Confirm import to keep it. Canceling, retaking or leaving before import can discard it. Vault does not add a copy to Photos.
+## How to delete your files
 
-## Recovery, backups and export
+**In Vault**, move items to Trash. Select them there, tap **Delete forever** and confirm **Delete permanently**. Until then, they stay encrypted and take up space. New backups exclude Trash. If cleanup is interrupted, reopen the vault to let it finish.
 
-**Copy words** places the words on the device clipboard for up to one minute. After setup, the copy can remain until it expires even if Vault locks. Anything you paste them into can keep them. Keep the words separate from the device and backup.
+**To remove all local vaults**, first verify any backups you want to keep. Choose **Delete App**. Offloading keeps app data. Keychain entries may remain. Physical erasure from storage can’t be guaranteed.
 
-**Save encrypted file** sends an encrypted archive to the Files location you choose. Its name, size and date may be visible. Anyone with the file and its nine words can open it. Changing the local pattern does not invalidate an existing backup.
+**Outside Vault**, delete originals, exports and backups separately. Check synced copies and Recently Deleted. The developer can’t unlock, recover or remotely erase your files.
 
-**Test a backup** and **Restore a backup** use a temporary encrypted copy. The test verifies all the files and restores one in encrypted temporary storage if a file is available. It discards the test copy. A confirmed restore creates a separate local vault.
+## If you email support
 
-**Export to Files** creates unencrypted copies. They can include original names, location, sound and embedded details. A complete Live Photo exports as two files. When one component is missing or damaged, you can review the remaining image or video separately before exporting it. Hiding a filename in Vault does not remove embedded metadata. Anyone with access to the exported files can read them.
+Email is optional. Never send patterns, recovery words, private files, backups or raw logs.
 
-## Locking and removal
+**Denel B John** is responsible for support data. Email **vault@denelbjohn.in** for help, privacy requests or complaints. Privacy requests are acknowledged within **7 calendar days**. Full responses follow applicable legal deadlines.
 
-Locking hides the library and ends access in Vault. It does not erase your files. Vault locks when it detects screen recording or mirroring. This cannot prevent screenshots or undo a capture.
+Your sender details, message, attachments and delivery information are used to answer you and prevent abuse. These are the developer’s legitimate interests where applicable. Support data isn’t sold or used for advertising. Disclosure may be required by law.
 
-Vault uses temporary storage for imports, playback preparation, backups and exports. Camera recordings and confirmed original exports can have temporary plaintext copies. Vault tries to remove temporary files after use and clears leftover transfer folders at launch. A crash or device interruption can delay cleanup.
+[ImprovMX](https://improvmx.com/transparency/privacy-policy/) forwards mail to [Google Gmail](https://policies.google.com/privacy). Support is handled in India. Providers may process email elsewhere, including in the US and Europe. They receive no vault contents from the app.
 
-Moving items to **Trash** keeps them encrypted in this vault until you restore or permanently delete them. They take up space. New Vault backups exclude Trash. Permanent deletion removes the selected items from the vault and schedules local file cleanup. An interruption can delay cleanup until the vault is reopened. It does not remove originals in Photos or Files, earlier backups or exported copies.
+The developer deletes routine support records **90 days after resolution** unless the law requires longer retention. You can request earlier deletion. Provider logs and backups may have different retention periods.
 
-To remove all local vaults, first verify your backups and recovery words on another device. **Delete App** removes the local app data. Offloading keeps that data. Keychain entries may remain. Vault cannot guarantee permanent erasure from storage hardware.
+## Your privacy rights
 
-Remove originals, exported files and backups separately wherever they were saved or synced. Check Recently Deleted and provider retention settings. Vault cannot recall copies someone else holds.
+Depending on applicable law, you can ask to access, correct, delete or transfer your support data, restrict or object to its use, or withdraw consent where it applies. Email the address above, preferably from the address you used for support. You may need to confirm your identity. You can also complain to your data protection authority.
 
-## Support email and who receives it
+**Effective date:** When Vault is first shared.
 
-**Denel B John**, an independent developer in India, is responsible for the personal information handled for Vault support. Email **vault@denelbjohn.in** for support, privacy questions, complaints or requests about that information. Contacting support is optional; no email address is needed to use the app.
-
-If you email support, the developer receives your email address, any sender name, your message and any attachments you choose to send. Email systems also handle delivery information such as timestamps, sender and recipient addresses, and technical headers. This information is used to answer you, resolve the issue, handle follow-up questions and protect the support service from abuse. It is not used by the developer for advertising or sold to others.
-
-**ImprovMX** forwards messages sent to the support address to a **Google Gmail** mailbox managed by the developer. These providers process messages and delivery information as part of their services. Their own security, logging, backup and retention practices also apply. See the [ImprovMX privacy policy](https://improvmx.com/transparency/privacy-policy/) and [Google privacy policy](https://policies.google.com/privacy). The developer may also disclose necessary support records where required by law.
-
-The developer handles support in India. The email providers may process information in other countries, including the United States and countries in Europe. Sending support email is separate from storing files in Vault: neither provider receives your vault contents through the app. Do not attach private media or backups to an email.
-
-Where a legal basis is required, routine support handling relies on the developer's legitimate interest in answering correspondence you initiate and operating a secure support service, subject to your rights. Information may also be retained or disclosed to meet a legal obligation. Where applicable law requires consent for a particular activity, that consent must be obtained before the activity. An email is not permission to use your information for unrelated purposes.
-
-## How long support information is kept
-
-Routine support correspondence is kept for **90 days after the issue is resolved**, then deleted from the developer's support records. You can request earlier deletion. If a specific legal obligation requires longer retention, only the necessary records are retained for the required period, with access limited to that purpose. Deletion requests are handled subject to those obligations.
-
-Deleting a message from the developer's mailbox does not mean every provider backup or delivery log disappears immediately. Provider retention and deletion processes apply to those copies. This support-email schedule does not change how long files remain on your device or in backups you choose to create.
-
-## Privacy requests and complaints
-
-**Denel B John** personally handles requests and complaints at **vault@denelbjohn.in** and will acknowledge receipt within **7 calendar days**. An acknowledgment confirms receipt; the full response will follow within the deadline required by applicable law. If a lawful extension is needed, the developer will explain it and give the revised response date within the required time.
-
-Depending on the law that applies to you, you may ask to access or obtain a copy of information held about you, correct it, delete it, restrict or object to its use, or receive a portable copy where that right applies. You may withdraw consent for any processing that relies on it. Withdrawal does not undo earlier lawful processing. You can also complain to the relevant data-protection authority where that right applies; contacting Vault does not remove that right.
-
-Send the request from the address you used for support where possible. The developer may ask for the minimum information reasonably needed to confirm your identity and understand the request. Never send recovery words, unlock patterns or a copy of your vault to prove ownership. If a request cannot be fulfilled, the developer will explain why and any available complaint route.
-
-Vault has no developer account or remote access to your files. The developer cannot retrieve, unlock, export or delete files on your device or in storage you control. See the removal and export sections above for those copies. There is no developer profiling or automated decision-making about users.
-
-## Diagnostics and public services
-
-Apple may handle diagnostics according to your device settings. Vault has no developer-operated analytics or automatic crash-reporting service.
-
-Public repository issues and discussions can be read by other people. They are unsuitable for private support requests. Never post or email private files, recovery words, patterns, backups, device identifiers or raw logs. Websites, repositories and storage providers you visit or choose have their own privacy practices; this notice does not claim that those services operate without logs or cookies.
-
-## Changes to this notice
-
-The published notice will identify its effective date. If the developer changes how personal information is handled, the notice will be updated and any notice or consent required by applicable law will be provided before that change takes effect. An update to this document alone does not give permission for unrelated uses of your information.
+Updates will include a date. The developer will give notice and seek consent where required by law.

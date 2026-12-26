@@ -39,6 +39,11 @@ struct MediaPreview: View {
     var immersive = false
     var toggleControls: (() -> Void)?
     var dismissPhoto: (() -> Void)?
+    // The pager owns only three full-size still previews and preloads adjacent pages.
+    var preparedImage: CGImage?
+    var preparesPhotoExternally = false
+    var photoPreparationFinished = false
+    var zoomChanged: ((Bool) -> Void)?
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var image: CGImage?
     @State private var textPreview: String?
@@ -54,15 +59,14 @@ struct MediaPreview: View {
 
     var body: some View {
         Group {
-            if toggleControls != nil { Color.black }
+            if toggleControls != nil { Color.appCanvas }
             else { Color.white.aspectRatio(1, contentMode: mode) }
         }
             .overlay {
                 if let length = library.lengths[id], library.isUnlocked {
                     if let movie, viewing {
                         MoviePlayer(player: movie.player, playing: playing)
-                            .padding(.bottom, verticalSize == .compact ? 78 : 168)
-                            .padding(.top, 90)
+                            .padding(.vertical, 8)
                             .onReceive(NotificationCenter.default.publisher(
                                 for: AVPlayerItem.didPlayToEndTimeNotification, object: movie.item
                             ).receive(on: DispatchQueue.main)) { _ in
@@ -84,12 +88,12 @@ struct MediaPreview: View {
                                 Text(verbatim: textPreview).font(.dm(15))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                        }.padding(16).background(.white)
-                        .padding(.top, 100).padding(.bottom, verticalSize == .compact ? 80 : 166)
-                    } else if let image, let toggleControls, viewing, media?.isPDF != true {
+                        }.padding(16).foregroundStyle(Color.ink).background(.white)
+                        .padding(.vertical, 8)
+                    } else if let image = image ?? preparedImage, let toggleControls, viewing, media?.isPDF != true {
                         ZoomPhoto(image: image, label: library.displayName(id), toggleControls: toggleControls,
-                                  dismissPhoto: dismissPhoto)
-                    } else if let image {
+                                  dismissPhoto: dismissPhoto, zoomChanged: zoomChanged)
+                    } else if let image = image ?? preparedImage {
                         Image(decorative: image, scale: 1).resizable()
                             .aspectRatio(contentMode: toggleControls != nil ? .fit : .fill)
                             .accessibilityElement().accessibilityLabel(library.displayName(id))
@@ -99,12 +103,12 @@ struct MediaPreview: View {
                                         .padding(7).background(.black.opacity(0.7), in: Capsule()).padding(8)
                                 }
                             }
-                    } else if unavailable || media?.isImage == false {
+                    } else if unavailable || (preparesPhotoExternally && photoPreparationFinished && preparedImage == nil) || media?.isImage == false {
                         details(length: length)
                             .background(.white, in: .rect(cornerRadius: 16))
                             .overlay { if immersive { Color.clear.contentShape(Rectangle()).onTapGesture { toggleControls?() } } }
                     } else {
-                        ProgressView()
+                        ProgressView().tint(Color.ink)
                     }
                 }
             }
@@ -123,7 +127,7 @@ struct MediaPreview: View {
                                 .font(.dm(13, .medium)).foregroundStyle(.white)
                                 .padding(12).background(.black.opacity(0.7), in: Capsule())
                         }
-                        .padding(.top, verticalSize == .compact ? 52 : 108)
+                        .padding(.top, 4)
                         .accessibilityIdentifier("viewer.live")
                         .disabled(motionFailed)
                         .padding(8)
@@ -153,7 +157,7 @@ struct MediaPreview: View {
                             .accessibilityLabel(muted ? "Unmute Live Photo" : "Mute Live Photo")
                             .padding(8)
                         }
-                    }.padding(.top, verticalSize == .compact ? 52 : 108)
+                    }.padding(.top, 4)
                 }
             }
             .clipped()
@@ -169,11 +173,13 @@ struct MediaPreview: View {
                 }
                 let pdf = viewing && media?.isPDF == true
                 guard media?.isImage != false || pdf else { return }
-                let result = try? await PreviewDecoder.shared.preview(library: library, id: id,
-                                                                      length: length, viewing: viewing, pdf: pdf)
-                guard !Task.isCancelled, library.isUnlocked else { return }
-                image = result
-                unavailable = result == nil
+                if !preparesPhotoExternally {
+                    let result = try? await PreviewDecoder.shared.preview(library: library, id: id,
+                                                                          length: length, viewing: viewing, pdf: pdf)
+                    guard !Task.isCancelled, library.isUnlocked else { return }
+                    image = result
+                    unavailable = result == nil
+                }
                 guard viewing, let motion = media?.motionID, !library.unavailable.contains(motion),
                       let length = library.lengths[motion],
                       let type = library.media[motion]?.playbackType, phase == .active else { return }
@@ -224,7 +230,7 @@ struct MediaPreview: View {
                 }
             }
         }
-        .padding(8).multilineTextAlignment(.center)
+        .padding(8).multilineTextAlignment(.center).foregroundStyle(Color.ink)
     }
 
     private func failed() {
@@ -255,12 +261,15 @@ private struct ZoomPhoto: UIViewRepresentable {
     let label: String
     let toggleControls: () -> Void
     let dismissPhoto: (() -> Void)?
+    let zoomChanged: ((Bool) -> Void)?
 
     func makeUIView(context: Context) -> PhotoScrollView { PhotoScrollView() }
 
     func updateUIView(_ view: PhotoScrollView, context: Context) {
         view.toggleControls = toggleControls
         view.dismissPhoto = dismissPhoto
+        view.zoomChanged = zoomChanged
+        view.dismissSwipe.isEnabled = dismissPhoto != nil
         view.photo.accessibilityLabel = label
         if view.photo.image?.cgImage !== image {
             view.photo.image = UIImage(cgImage: image)
@@ -273,10 +282,16 @@ private final class PhotoScrollView: UIScrollView, UIScrollViewDelegate {
     let photo = UIImageView()
     var toggleControls: (() -> Void)?
     var dismissPhoto: (() -> Void)?
+    var zoomChanged: ((Bool) -> Void)?
+    private var reportedZoom = false
+    let dismissSwipe = UISwipeGestureRecognizer()
     private var viewport = CGSize.zero
+    private var visibleImageCenter = CGPoint(x: 0.5, y: 0.5)
+    private var reframing = false
 
     init() {
         super.init(frame: .zero)
+        backgroundColor = UIColor(Color.appCanvas)
         delegate = self
         maximumZoomScale = 5
         contentInsetAdjustmentBehavior = .never
@@ -291,38 +306,87 @@ private final class PhotoScrollView: UIScrollView, UIScrollViewDelegate {
         single.require(toFail: double)
         addGestureRecognizer(single)
         addGestureRecognizer(double)
-        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(dismissIfFitted))
-        swipe.direction = .down
-        addGestureRecognizer(swipe)
+        dismissSwipe.addTarget(self, action: #selector(dismissIfFitted))
+        dismissSwipe.direction = .down
+        dismissSwipe.isEnabled = false
+        addGestureRecognizer(dismissSwipe)
     }
 
     required init?(coder: NSCoder) { nil }
 
     override func layoutSubviews() {
+        let zoom = zoomScale
+        let center = visibleImageCenter
         super.layoutSubviews()
-        if viewport != bounds.size { fit() }
+        guard !reframing else { return }
+        if viewport != bounds.size {
+            reframe(zoom: zoom, center: center)
+        } else {
+            rememberVisibleCenter()
+        }
     }
 
     func fit() {
+        reframe(zoom: 1, center: CGPoint(x: 0.5, y: 0.5))
+    }
+
+    private func reframe(zoom: CGFloat, center: CGPoint) {
         guard let size = photo.image?.size, bounds.width > 0, bounds.height > 0 else { return }
+        reframing = true
         viewport = bounds.size
         setZoomScale(1, animated: false)
         let scale = min(viewport.width / size.width, viewport.height / size.height)
         photo.frame = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
         contentSize = photo.bounds.size
+        setZoomScale(min(maximumZoomScale, max(minimumZoomScale, zoom)), animated: false)
         centerPhoto()
-        contentOffset = CGPoint(x: -contentInset.left, y: -contentInset.top)
+        let point = photo.convert(CGPoint(x: photo.bounds.width * center.x,
+                                          y: photo.bounds.height * center.y), to: self)
+        let minX = -contentInset.left, minY = -contentInset.top
+        let maxX = max(minX, contentSize.width - bounds.width + contentInset.right)
+        let maxY = max(minY, contentSize.height - bounds.height + contentInset.bottom)
+        contentOffset = CGPoint(x: min(maxX, max(minX, point.x - bounds.width / 2)),
+                                y: min(maxY, max(minY, point.y - bounds.height / 2)))
+        reframing = false
+        rememberVisibleCenter()
+        reportZoom()
     }
 
     func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
 
-    func scrollViewDidZoom(_ scrollView: UIScrollView) { centerPhoto() }
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        guard !reframing else { return }
+        centerPhoto()
+        rememberVisibleCenter()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) { rememberVisibleCenter() }
+
+    private func rememberVisibleCenter() {
+        guard !reframing, bounds.size == viewport, photo.bounds.width > 0, photo.bounds.height > 0 else { return }
+        let point = photo.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self)
+        visibleImageCenter = CGPoint(x: min(1, max(0, point.x / photo.bounds.width)),
+                                     y: min(1, max(0, point.y / photo.bounds.height)))
+    }
 
     private func centerPhoto() {
         let x = max(0, (bounds.width - contentSize.width) / 2)
         let y = max(0, (bounds.height - contentSize.height) / 2)
         contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
         panGestureRecognizer.isEnabled = zoomScale > 1
+        if !reframing { reportZoom() }
+    }
+
+    private func reportZoom() {
+        let zoomed = zoomScale > 1
+        if reportedZoom != zoomed {
+            reportedZoom = zoomed
+            // Layout can run during a SwiftUI update. Publish only after that update finishes.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.reportedZoom == zoomed else { return }
+                self.zoomChanged?(zoomed)
+            }
+        }
         photo.accessibilityValue = "\(Int((zoomScale * 100).rounded()))%"
     }
 

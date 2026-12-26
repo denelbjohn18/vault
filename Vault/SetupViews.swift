@@ -2,14 +2,17 @@ import SwiftUI
 
 struct WelcomeView: View {
     let begin: () -> Void
-    let unlock: () -> Void
+    let back: (() -> Void)?
     let restore: () -> Void
-    @State private var showNotice = false
+    let open: (() -> Void)?
+    @State private var notice: PrivacyNotice.Document?
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
-            RoundButton(name: "Close", icon: "x", plain: true, action: unlock)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            if let back {
+                RoundButton(name: "Back", icon: "caret-left", plain: true, action: back)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             Spacer(minLength: 22)
             Text("vault.")
                 .font(.custom("PlusJakartaSans-ExtraBold", size: 33, relativeTo: .title))
@@ -20,15 +23,45 @@ struct WelcomeView: View {
                 .padding(.top, 16)
             Illustration(name: "welcome", height: 327).padding(.top, 22)
             Spacer(minLength: 16)
-            Button("Begin", action: begin).buttonStyle(VaultActionStyle(narrow: true))
-            Button("I have a vault", action: unlock).font(.dm(14, .medium)).frame(minHeight: 44)
-            Button("Restore a backup", action: restore).font(.dm(14, .medium)).frame(minHeight: 44)
+            if let open {
+                Button("Open vault", action: open).buttonStyle(VaultActionStyle(narrow: true))
+                    .accessibilityIdentifier("welcome.open")
+                Button("Create vault", action: begin).buttonStyle(VaultTextActionStyle(size: 15))
+            } else {
+                Button("Create vault", action: begin).buttonStyle(VaultActionStyle(narrow: true))
+            }
+            Button("Restore a backup", action: restore)
+                .buttonStyle(VaultTextActionStyle(size: 15))
                 .accessibilityIdentifier("welcome.restore")
-            Button("Privacy and deletion") { showNotice = true }
-                .font(.dm(14, .medium)).frame(minHeight: 44)
-                .accessibilityIdentifier("welcome.privacy")
+                .padding(.top, 4)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    privacyLink
+                    Circle().frame(width: 3, height: 3).accessibilityHidden(true)
+                    termsLink
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: 0) {
+                    privacyLink
+                    termsLink
+                }
+            }
+            .buttonStyle(VaultTextActionStyle(size: 12))
+            .foregroundStyle(Color.secondaryInk)
+            .padding(.top, 12)
         }
-        .sheet(isPresented: $showNotice) { PrivacyNotice() }
+        .sheet(item: $notice) { PrivacyNotice(page: $0) }
+    }
+
+    private var privacyLink: some View {
+        Button("Privacy and deletion") { notice = .privacy }
+            .accessibilityIdentifier("welcome.privacy")
+    }
+
+    private var termsLink: some View {
+        Button("Terms and conditions") { notice = .terms }
+            .accessibilityIdentifier("welcome.terms")
     }
 }
 
@@ -63,7 +96,7 @@ struct WordsView: View {
                     do { try await Task.sleep(for: .seconds(3)) } catch { return }
                     copied = nil
                 }
-                Text("On this device for up to 1 minute. Paste only into a trusted app.")
+                Text("Copied words stay on this device’s clipboard for up to 1 minute. Paste only into an app you trust.")
                     .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     .multilineTextAlignment(.leading)
             }
@@ -73,8 +106,8 @@ struct WordsView: View {
                 copied = nil
                 session.regenerate()
             }
-            .font(.dm(14, .medium)).frame(minHeight: 44)
-            Text("Save all nine words in order, separately from your device. Finish setup before switching apps. You won’t see these words again.")
+            .buttonStyle(VaultTextActionStyle())
+            Text("You can switch apps from this screen. Return within 1 minute to continue setup. Save all nine words in order. You won’t see them again after setup.")
                 .font(.dm(14)).foregroundStyle(Color.secondaryInk).padding(12)
             Spacer(minLength: 20)
             Text("If you lose both the pattern and the words, you’ll lose access. These words cannot restore deleted files.")
@@ -135,7 +168,7 @@ struct UnknownPatternView: View {
             Text("no files yet.").font(.dm(33, .heavy)).tracking(-0.95).padding(.top, 16)
             Spacer(minLength: 20)
             Button("Create a vault", action: create).buttonStyle(VaultActionStyle())
-            Button("Draw a pattern", action: retry).font(.dm(14, .medium)).frame(minHeight: 44)
+            Button("Draw a pattern", action: retry).buttonStyle(VaultTextActionStyle())
         }
     }
 }
@@ -174,11 +207,11 @@ struct RecoverView: View {
                 .accessibilityIdentifier("words.submit")
                 .disabled(!RecoveryWords.validLength(phrase))
             if !confirming {
-                Button("Restore a backup", action: session.showRestore).font(.dm(14, .medium))
-                    .frame(minHeight: 44).accessibilityIdentifier("recover.restore")
+                Button("Restore a backup", action: session.showRestore)
+                    .buttonStyle(VaultTextActionStyle()).accessibilityIdentifier("recover.restore")
             }
             Button(confirming ? "Review words" : "Return to lock screen", action: back)
-                .font(.dm(14, .medium)).frame(minHeight: 44)
+                .buttonStyle(VaultTextActionStyle())
         }
         .multilineTextAlignment(.center)
     }

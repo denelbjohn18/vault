@@ -2,10 +2,18 @@ import SwiftUI
 
 struct PrivacyNotice: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var page: Document = .privacy
+    @State private var page: Document
+    private let initialPage: Document
 
-    private enum Document: String {
+    init(page: Document = .privacy) {
+        initialPage = page
+        _page = State(initialValue: page)
+    }
+
+    enum Document: String, Identifiable {
         case privacy = "privacy.md", terms = "terms.md", license = "LICENSE", branding = "BRANDING.md"
+
+        var id: String { rawValue }
 
         var sections: [String] {
             guard let url = Bundle.main.url(forResource: rawValue, withExtension: nil),
@@ -16,58 +24,62 @@ struct PrivacyNotice: View {
 
     var body: some View {
         let sections = page.sections
-        VaultPage {
-            HStack {
-                switch page {
-                case .privacy: Button("View terms") { page = .terms }
-                case .terms: Button("Back to privacy") { page = .privacy }
-                case .license, .branding: Button("Back to terms") { page = .terms }
+        VStack(spacing: 0) {
+            VaultToolbar {
+                Group {
+                    switch page {
+                    case .privacy: Button("View terms") { page = .terms }
+                    case .terms: Button(initialPage == .terms ? "View privacy" : "Back to privacy") { page = .privacy }
+                    case .license, .branding: Button("Back to terms") { page = .terms }
+                    }
                 }
+                .buttonStyle(VaultTextActionStyle(size: 16))
                 Spacer()
-                RoundButton(name: "Close privacy notice", icon: "x") { dismiss() }
+                RoundButton(name: page == .terms ? "Close terms and conditions" : "Close privacy notice",
+                            icon: "x") { dismiss() }
             }
-            .font(.dm(16, .semibold))
-            .frame(minHeight: 44)
-            VStack(alignment: .leading, spacing: 14) {
-                if sections.isEmpty {
-                    Text("This document is missing from the build. Keep your originals and use practice files only.")
-                }
-                if page == .license {
-                    Text("Apache License 2.0").font(.dm(24, .bold)).accessibilityAddTraits(.isHeader)
-                }
-                ForEach(sections.indices, id: \.self) { index in
-                    let line = sections[index]
+            VaultPage {
+                VStack(alignment: .leading, spacing: 14) {
+                    if sections.isEmpty {
+                        Text("This document is missing from the build. Keep your originals and use practice files only.")
+                    }
                     if page == .license {
-                        Text(verbatim: line).font(.dm(15))
-                    } else if line.hasPrefix("#") {
-                        let heading = String(line.drop(while: { $0 == "#" || $0 == " " }))
-                        Text(heading)
-                            .accessibilityIdentifier(index == 0 ? "notice.\(page.rawValue)" : heading)
-                            .font(.dm(index == 0 ? 28 : 19, .bold))
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.top, 6)
-                    } else {
-                        let paragraph = Self.bodyText(line)
-                        Text(paragraph.body).font(.dm(16))
-                        if !paragraph.addresses.isEmpty {
-                            Text("Select an address to copy it. Opening a policy in your browser requires a connection.")
-                                .font(.dm(14)).foregroundStyle(Color.secondaryInk)
-                            ForEach(paragraph.addresses, id: \.self) { address in
-                                Text(verbatim: address)
-                                    .font(.dm(16, .medium))
-                                    .textSelection(.enabled)
+                        Text("Apache License 2.0").font(.dm(24, .bold)).accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(sections.indices, id: \.self) { index in
+                        let line = sections[index]
+                        if page == .license {
+                            Text(verbatim: line).font(.dm(15))
+                        } else if line.hasPrefix("#") {
+                            let heading = String(line.drop(while: { $0 == "#" || $0 == " " }))
+                            Text(heading)
+                                .accessibilityIdentifier(index == 0 ? "notice.\(page.rawValue)" : heading)
+                                .font(.dm(index == 0 ? 28 : 19, .bold))
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.top, 6)
+                        } else {
+                            let paragraph = Self.bodyText(line)
+                            Text(paragraph.body).font(.dm(16))
+                            if !paragraph.addresses.isEmpty {
+                                Text("Select an address to copy it. Opening a policy in your browser requires a connection.")
+                                    .font(.dm(14)).foregroundStyle(Color.secondaryInk)
+                                ForEach(paragraph.addresses, id: \.self) { address in
+                                    Text(verbatim: address)
+                                        .font(.dm(16, .medium))
+                                        .textSelection(.enabled)
+                                }
                             }
                         }
                     }
+                    if page == .terms {
+                        Button("Code license") { page = .license }.buttonStyle(VaultTextActionStyle(size: 15))
+                        Button("Branding policy") { page = .branding }.buttonStyle(VaultTextActionStyle(size: 15))
+                    }
                 }
-                if page == .terms {
-                    Button("Code license") { page = .license }.frame(minHeight: 44)
-                    Button("Branding policy") { page = .branding }.frame(minHeight: 44)
-                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                Button("Done") { dismiss() }.buttonStyle(VaultActionStyle()).padding(.top, 24)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            Button("Done") { dismiss() }.buttonStyle(VaultActionStyle()).padding(.top, 24)
         }
         .id(page)
         .foregroundStyle(Color.ink)

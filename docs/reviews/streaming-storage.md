@@ -43,7 +43,7 @@ File synchronization and rename were tested across process exits. They do not es
 
 **Copy words** appears beside the nine generated words only during setup. It requires a tap. Vault requests a [device-local pasteboard item](https://developer.apple.com/documentation/uikit/uipasteboard/optionskey/localonly) with a [60-second expiry](https://developer.apple.com/documentation/uikit/uipasteboard/optionskey/expirationdate). Regeneration, abandoning setup or locking before completion clears the item only if the pasteboard change count still matches. Completing setup lets the short expiry stand. Vault does not read the general clipboard to compare contents. The change-count check is best effort, since the system does not offer an atomic compare-and-clear here.
 
-Vault still requires ordered re-entry. Re-entering words from the clipboard can succeed even if you have no independent copy. Verify against a separately saved copy. Finish setup before switching apps. Other apps that receive a paste may retain it indefinitely. There is no recovery-word display in Settings. Words cannot recover deleted files.
+Vault still requires ordered re-entry. Re-entering words from the clipboard can succeed even if you have no independent copy. Verify against a separately saved copy. While viewing newly generated words, switching apps preserves the unfinished setup in memory until the earlier of one minute away or the current idle deadline. The clipboard expiry runs from the time of copying. Verification, recovery and all other screens retain immediate background locking. Other apps that receive a paste may retain it indefinitely. There is no recovery-word display in Settings. Words cannot recover deleted files.
 
 ## Evidence and remaining work
 

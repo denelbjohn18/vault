@@ -43,6 +43,7 @@ struct VaultSessionTests {
         session.start()
         await session.operation?.value
         guard case .welcome = session.route else { throw UnexpectedRoute() }
+        #expect(!session.hasExistingVault)
         session.begin()
         session.propose(first)
         session.confirm(first)
@@ -57,6 +58,7 @@ struct VaultSessionTests {
         session.finish()
         await session.operation?.value
         guard case .library(let library, true) = session.route else { throw UnexpectedRoute() }
+        #expect(session.hasExistingVault)
         #expect(session.words.isEmpty && session.pendingPattern.isEmpty)
         session.hideTrail = true
         let created = await library.change { $0.folders["Trip"] = [] }
@@ -265,6 +267,37 @@ struct VaultSessionTests {
         guard case .unlock = session.route else { throw UnexpectedRoute() }
     }
 
+    @Test func cancelledSwipeAfterLockCannotPublishAnInvalidIndex() async throws {
+        defer { cleanup() }
+        let session = launch()
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        session.checkWords()
+        session.verify(session.words)
+        session.finish()
+        await session.operation?.value
+        guard case .library(let library, _) = session.route else { throw UnexpectedRoute() }
+        try await library.add([10, 11], to: nil)
+
+        var index = 0
+        let viewer = PhotoPager(library: library, ids: library.samples,
+                                index: Binding(get: { index }, set: { index = $0 }),
+                                progress: PhotoPagingProgress(), immersive: false, toggleControls: {})
+        let coordinator = viewer.makeCoordinator()
+        let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
+        coordinator.pager = pager
+        coordinator.update(viewer)
+        let previous = try #require(pager.viewControllers?.first)
+        let next = try #require(coordinator.pageViewController(pager, viewControllerAfter: previous))
+        coordinator.pageViewController(pager, willTransitionTo: [next])
+        session.lock()
+        coordinator.update(viewer)
+        coordinator.pageViewController(pager, didFinishAnimating: true,
+                                       previousViewControllers: [previous], transitionCompleted: false)
+        #expect(index == 0)
+    }
+
     @Test func unfinishedSetupAndLateCompletionStayLocked() async throws {
         defer { cleanup() }
         let session = launch()
@@ -308,6 +341,95 @@ struct VaultSessionTests {
                 #expect(current?.hasStrings != true)
             }
         }
+    }
+
+    @Test func setupReturnsToSameWordsAndCanFinishAfterSwitchingApps() async throws {
+        defer { cleanup() }
+        let board = UIPasteboard.withUniqueName()
+        defer { UIPasteboard.remove(withName: board.name) }
+        let store = OfflineStore(root: root, service: service)
+        let session = VaultSession(store: store, defaults: defaults, pasteboard: board)
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        let original = session.words
+        #expect(session.copyWords())
+        let now = ContinuousClock.now
+        let idle = session.idleDeadline
+        session.enterBackground(at: now)
+        let matches = board.string == original && RecoveryWords.validLength(original)
+        #expect(matches)
+        let alreadySaved = try await store.hasVaults()
+        #expect(!alreadySaved)
+        session.enterBackground(at: now.advanced(by: .seconds(10)))
+        #expect(session.wordsReturnBy == now.advanced(by: .seconds(60)))
+        session.becomeActive(at: now.advanced(by: .seconds(59)))
+        guard case .words = session.route else { throw UnexpectedRoute() }
+        let resumed = session.words == original && session.pendingPattern == first
+        #expect(resumed)
+        #expect(session.wordsReturnBy == nil && session.idleDeadline == idle)
+        session.checkWords()
+        session.verify(original)
+        session.finish()
+        await session.operation?.value
+        guard case .library = session.route else { throw UnexpectedRoute() }
+        session.enterBackground()
+        session.becomeActive()
+        guard case .unlock = session.route else { throw UnexpectedRoute() }
+    }
+
+    @Test func expiredSetupCannotReappearAndNewClipboardItemsSurvive() throws {
+        defer { cleanup() }
+        for replaceCopy in [false, true] {
+            let board = UIPasteboard.withUniqueName()
+            let session = VaultSession(store: OfflineStore(root: root, service: service),
+                                       defaults: defaults, pasteboard: board)
+            session.begin()
+            session.propose(first)
+            session.confirm(first)
+            #expect(session.copyWords())
+            let start = ContinuousClock.now
+            session.enterBackground(at: start)
+            if replaceCopy { board.string = "unrelated" }
+            let cutoff = start.advanced(by: .seconds(60))
+            session.activity(at: cutoff)
+            session.becomeActive(at: cutoff)
+            guard case .welcome = session.route else { throw UnexpectedRoute() }
+            #expect(session.words.isEmpty && session.pendingPattern.isEmpty)
+            #expect(session.wordsReturnBy == nil && session.idleDeadline == nil)
+            let current = UIPasteboard(name: board.name, create: false)
+            if replaceCopy {
+                let kept = current?.string == "unrelated"
+                #expect(kept)
+                UIPasteboard.remove(withName: board.name)
+            } else {
+                #expect(current?.hasStrings != true)
+            }
+        }
+    }
+
+    @Test func setupPauseRespectsIdleLimitAndExplicitLock() throws {
+        defer { cleanup() }
+        let session = launch()
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        let idle = try #require(session.idleDeadline)
+        session.enterBackground(at: idle.advanced(by: .seconds(-5)))
+        #expect(session.wordsReturnBy == idle)
+        session.lock()
+        session.becomeActive()
+        guard case .unlock = session.route else { throw UnexpectedRoute() }
+        #expect(session.words.isEmpty && session.pendingPattern.isEmpty && session.wordsReturnBy == nil)
+
+        session.begin()
+        session.propose(first)
+        session.confirm(first)
+        session.checkWords()
+        session.enterBackground()
+        session.becomeActive()
+        guard case .unlock = session.route else { throw UnexpectedRoute() }
+        #expect(session.words.isEmpty && session.pendingPattern.isEmpty && session.wordsReturnBy == nil)
     }
 
     @Test func activityRenewsIdleDeadlineAndExpiredSessionClearsSecrets() throws {

@@ -15,7 +15,8 @@ struct VaultApp: App {
                 .foregroundStyle(Color.ink)
                 .tint(Color.ink)
                 .buttonStyle(.plain)
-                .background(PrivacyCover(inactive: phase != .active, session: session))
+                .background(PrivacyCover(inactive: phase != .active || session.wordsReturnBy != nil,
+                                         session: session))
                 .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { _ in
                     session.activity()
                 }
@@ -24,7 +25,12 @@ struct VaultApp: App {
                     session.lock()
                 }
                 .onChange(of: phase) { _, newPhase in
-                    if newPhase == .background { session.lock() }
+                    if newPhase == .background {
+                        session.enterBackground()
+                    } else if newPhase == .active {
+                        if UIApplication.shared.isProtectedDataAvailable { session.becomeActive() }
+                        else { session.lock() }
+                    }
                 }
         }
     }
@@ -133,8 +139,10 @@ private struct VaultRoot: View {
         switch session.route {
         case .startup:
             Color.setupCanvas.ignoresSafeArea()
-        case .welcome:
-            WelcomeView(begin: session.begin, unlock: session.lock, restore: session.showRestore)
+        case .welcome(let fromUnlock):
+            let back: (() -> Void)? = fromUnlock ? { session.lock() } : nil
+            let open: (() -> Void)? = session.hasExistingVault ? { session.lock() } : nil
+            WelcomeView(begin: session.begin, back: back, restore: session.showRestore, open: open)
         case .draw:
             PatternView(mode: .create, hideTrail: session.hideTrail, back: session.cancelSetup,
                         submit: session.propose, recover: session.showRecovery)
@@ -142,7 +150,11 @@ private struct VaultRoot: View {
             PatternView(mode: .confirm(session.pendingPattern), hideTrail: session.hideTrail, back: session.retryDrawing,
                         submit: session.confirm, recover: session.showRecovery)
         case .words:
-            WordsView(session: session)
+            if session.wordsReturnBy == nil {
+                WordsView(session: session)
+            } else {
+                Color.setupCanvas.ignoresSafeArea()
+            }
         case .verifyWords:
             RecoverView(session: session, confirming: true)
         case .storage:
@@ -150,7 +162,7 @@ private struct VaultRoot: View {
         case .library(let library, let isNew):
             LibraryRoot(library: library, session: session, firstVisit: isNew)
         case .unlock:
-            PatternView(mode: .unlock, hideTrail: session.hideTrail, back: session.welcome,
+            PatternView(mode: .unlock, hideTrail: session.hideTrail, back: { session.welcome(fromUnlock: true) },
                         submit: session.unlock, recover: session.showRecovery, create: session.begin,
                         idleLimit: session.idleLimit)
         case .unknown:

@@ -165,6 +165,7 @@ final class ExportSession {
 struct ExportReview: View {
     let ids: [Int]
     let library: SampleLibrary
+    let lock: () -> Void
     let close: () -> Void
 
     @Environment(\.scenePhase) private var phase
@@ -184,16 +185,23 @@ struct ExportReview: View {
 
     var body: some View {
         @Bindable var session = session
-        VaultPage {
-            RoundButton(name: "Close", icon: "x", action: leave)
-                .frame(maxWidth: .infinity, minHeight: 50, alignment: .trailing)
-                .padding(.bottom, 14)
-            if let outcome = session.outcome {
-                result(outcome)
-            } else if session.files.isEmpty {
-                ProgressView("Checking originals…")
-            } else {
-                review
+        VStack(spacing: 0) {
+            VaultToolbar {
+                RoundButton(name: "Close", icon: "x", action: leave)
+                Spacer()
+                RoundButton(name: "Lock now", icon: "lock-simple") {
+                    session.clear()
+                    lock()
+                }
+            }
+            VaultPage {
+                if let outcome = session.outcome {
+                    result(outcome)
+                } else if session.files.isEmpty {
+                    ProgressView("Checking originals…")
+                } else {
+                    review
+                }
             }
         }
         .foregroundStyle(Color.ink).font(.dm(15)).buttonStyle(.plain)
@@ -251,6 +259,7 @@ struct ExportReview: View {
                              library.media[file.id]?.kind ?? (file.id == 3 ? "Video poster only · PNG" : "Synthetic photo · PNG"))
                             .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
                 .padding(12).background(.white, in: .rect(cornerRadius: 7))
@@ -259,6 +268,7 @@ struct ExportReview: View {
         .clipShape(.rect(cornerRadius: 22)).padding(.vertical, 16)
         VStack(alignment: .leading, spacing: 8) {
             Text("What leaves Vault").font(.dm(17, .semibold))
+                .accessibilityAddTraits(.isHeader)
             Text("The names above are suggestions for Files. Each copy keeps the original bytes and all embedded metadata.")
             if session.files.count > ids.count {
                 Text("Each Live Photo exports as two files, a still image and a video that may include sound.")
@@ -285,7 +295,7 @@ struct ExportReview: View {
             .buttonStyle(VaultActionStyle()).accessibilityIdentifier("export.commit")
             .disabled(session.files.isEmpty || session.presenting || session.preparing != nil || session.export != nil)
         Button("Cancel", action: leave)
-            .font(.dm(14, .medium)).frame(minHeight: 44).accessibilityIdentifier("export.cancel")
+            .buttonStyle(VaultTextActionStyle()).accessibilityIdentifier("export.cancel")
     }
 
     @ViewBuilder private func result(_ outcome: ExportSession.Outcome) -> some View {

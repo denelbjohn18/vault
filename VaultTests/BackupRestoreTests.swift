@@ -190,7 +190,7 @@ struct BackupRestoreTests {
         try Data(count: 17).write(to: source.root.appending(path: motion.key))
         try await library.checkOriginals()
         #expect(library.unavailable == [14] && library.survivingPart(of: 13) == 13)
-        let screen = ExportReview(ids: [13], library: library, close: {})
+        let screen = ExportReview(ids: [13], library: library, lock: {}, close: {})
         #expect(screen.partialExportNotice?.contains("Only the still image") == true)
         let review = ExportSession()
         review.review([13], originals: [:], in: library)

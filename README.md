@@ -29,7 +29,7 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 
 ## Try it in five minutes
 
-1. Tap **Begin**. Connect at least eight neighboring dots, turning twice. Draw the same pattern again.
+1. Tap **Create vault**. Connect at least eight neighboring dots, turning twice. Draw the same pattern again.
 2. Write down the **nine recovery words** in order. Keep them somewhere private, away from the backup. Enter them again to finish setup.
 3. Tap **Add your first items**. Choose **Bundled samples** and pick two photos. Tap the heart on one photo and put it in a folder.
 4. Tap **Lock now**. Draw your pattern again. Your folder and favorite should be right where you left them.
@@ -54,7 +54,7 @@ Choose **On My iPhone** or **On My iPad** to keep a copy local. A folder in File
 
 Open **Privacy and deletion** before setup or in **Settings** to read about permissions, temporary files, exports and removing your data. Select **View terms** for the preview terms, code license and branding policy. All four documents are available offline.
 
-**Need help offline?** Open **Settings → Offline guide**. In **Privacy & locking**, choose 1, 2 or 5 minutes of inactivity before Vault locks. The default is 2 minutes. Switching apps locks Vault immediately.
+**Need help offline?** Open **Settings → Offline guide**. In **Privacy & locking**, choose 1, 2 or 5 minutes of inactivity before Vault locks. The default is 2 minutes. Switching apps locks an open vault immediately. During setup you can switch apps from the screen showing your new recovery words and return within one minute, subject to the idle limit.
 
 **Forgot your pattern?** Tap **Recover** and use the nine words to set a new pattern for a vault still on the device.
 

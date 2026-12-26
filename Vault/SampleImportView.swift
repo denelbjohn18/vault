@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SampleImportView: View {
     let library: SampleLibrary
+    let lock: () -> Void
     let saved: (Bool) -> Void
     private var folders: [String] { library.folders.keys.sorted() }
     let close: () -> Void
@@ -17,6 +18,7 @@ struct SampleImportView: View {
 
     private let samples = [10, 11, 12, 1, 5, 2, 3, 4, 6, 7, 8, 9]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var step: Step = .add
     @State private var source: Source = .practice
     @State private var pickingPhotos = false
@@ -145,15 +147,33 @@ struct SampleImportView: View {
     }
 
     var body: some View {
-        VaultPage {
-            switch step {
-            case .add: sources
-            case .choose: picker
-            case .review:
-                // The sheet can outlive the unlocked session during dismissal.
-                if library.isUnlocked { review }
-            case .paused: paused
-            case .saved(let total): complete(total)
+        VStack(spacing: 0) {
+            VaultToolbar {
+                switch step {
+                case .add, .saved:
+                    RoundButton(name: "Close", icon: "x", action: close)
+                        .accessibilityIdentifier("import.close")
+                case .choose, .review, .paused:
+                    RoundButton(name: "Back", icon: "caret-left", action: back)
+                        .accessibilityIdentifier("import.back")
+                }
+                Spacer()
+                RoundButton(name: "Lock now", icon: "lock-simple") {
+                    cancel()
+                    lock()
+                }
+                .accessibilityIdentifier("import.lock")
+            }
+            VaultPage {
+                switch step {
+                case .add: sources
+                case .choose: picker
+                case .review:
+                    // The sheet can outlive the unlocked session during dismissal.
+                    if library.isUnlocked { review }
+                case .paused: paused
+                case .saved(let total): complete(total)
+                }
             }
         }
         .id(step)
@@ -162,7 +182,8 @@ struct SampleImportView: View {
             if task != nil {
                 VStack(spacing: 12) {
                     ProgressView(step == .add ? folderProgress ?? "Preparing files for review…" : "Saving and verifying files…")
-                    Button("Cancel import") { task?.cancel() }.frame(minHeight: 44)
+                    Button("Cancel import") { task?.cancel() }
+                        .buttonStyle(VaultTextActionStyle())
                 }
                 .padding(22).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
             }
@@ -221,20 +242,15 @@ struct SampleImportView: View {
         .foregroundStyle(Color.ink)
     }
 
-    private func bar(back: (() -> Void)? = nil) -> some View {
-        HStack {
-            if let back {
-                RoundButton(name: "Back", icon: "caret-left", action: back)
-                    .accessibilityIdentifier("import.back")
-                Spacer()
-            } else {
-                Spacer()
-                RoundButton(name: "Close", icon: "x", action: close)
-                    .accessibilityIdentifier("import.close")
-            }
+    private func back() {
+        switch step {
+        case .choose: step = .add
+        case .review:
+            if source == .practice { step = .choose }
+            else { cancel() }
+        case .paused: step = .review
+        case .add, .saved: close()
         }
-        .frame(height: 50)
-        .padding(.bottom, 14)
     }
 
     private func heading(_ text: String) -> some View {
@@ -248,7 +264,6 @@ struct SampleImportView: View {
     }
 
     @ViewBuilder private var sources: some View {
-        bar()
         heading("add items.")
         Button {
             request = .photos
@@ -286,6 +301,7 @@ struct SampleImportView: View {
         }
 
         Text("Practice import").font(.dm(17, .bold)).padding(.vertical, 18)
+            .accessibilityAddTraits(.isHeader)
         Button {
             source = .practice
             destination = nil
@@ -297,6 +313,7 @@ struct SampleImportView: View {
         .clipShape(RoundedRectangle(cornerRadius: 22))
 
         Text("Create something new").font(.dm(17, .bold)).padding(.vertical, 18)
+            .accessibilityAddTraits(.isHeader)
         Button {
             request = .camera
             takingPhoto = true
@@ -323,12 +340,20 @@ struct SampleImportView: View {
     private func row(_ title: String, icon: String, value: String) -> some View {
         HStack(spacing: 10) {
             Image("icon-\(icon)").resizable().frame(width: 23, height: 23).accessibilityHidden(true)
-            Text(title)
-            Spacer()
-            Text(value).font(.dm(13)).foregroundStyle(Color.secondaryInk)
+            let labels = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 10))
+            labels {
+                Text(title).fixedSize(horizontal: false, vertical: true)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                Text(value).font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Image("icon-caret-right").resizable().frame(width: 16, height: 16).accessibilityHidden(true)
         }
         .padding(.horizontal, 15)
+        .padding(.vertical, 10)
         .frame(minHeight: 62)
         .background(.white, in: RoundedRectangle(cornerRadius: 7))
         .contentShape(Rectangle())
@@ -366,7 +391,6 @@ struct SampleImportView: View {
     }
 
     @ViewBuilder private var picker: some View {
-        bar { step = .add }
         PageTitle(text: "choose samples.", face: selected.isEmpty ? "curious" : "happy")
         Text("Sample items available to import.")
             .font(.dm(15)).foregroundStyle(Color.secondaryInk)
@@ -384,10 +408,6 @@ struct SampleImportView: View {
     }
 
     @ViewBuilder private var review: some View {
-        bar {
-            if source == .practice { step = .choose }
-            else { cancel() }
-        }
         PageTitle(text: "review import.", face: "focused")
         Text("\(count) from \(source.rawValue)")
             .font(.dm(15)).foregroundStyle(Color.secondaryInk)
@@ -406,7 +426,10 @@ struct SampleImportView: View {
                 }
                 ForEach(media.indices, id: \.self) { [media, tree] index in
                     let item = media[index]
-                    HStack {
+                    let row = dynamicTypeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                        : AnyLayout(HStackLayout())
+                    row {
                         VStack(alignment: .leading) {
                             if let tree { Text(tree.parents[index]).font(.dm(13)).foregroundStyle(Color.secondaryInk) }
                             let labels = item.reviewLabels(index: index, hideFilenames: library.hideFilenames)
@@ -415,10 +438,12 @@ struct SampleImportView: View {
                                 Label(motion, systemImage: "livephoto").font(.dm(13))
                             }
                         }
-                        Spacer()
+                        .fixedSize(horizontal: false, vertical: true)
+                        if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                         Text(Int64(item.length + (item.motion?.length ?? 0)), format: .byteCount(style: .file))
                             .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(15)
                     .background(.white, in: RoundedRectangle(cornerRadius: 7))
                     .accessibilityElement(children: .combine)
@@ -465,12 +490,12 @@ struct SampleImportView: View {
             .disabled(source == .practice ? selected.isEmpty : source == .folder ? folderRoot == nil : media.isEmpty)
         if source == .practice {
             Button("Preview an interruption") { step = .paused }
-                .font(.dm(14, .medium)).frame(minHeight: 44)
+                .buttonStyle(VaultTextActionStyle())
                 .accessibilityIdentifier("import.pause")
                 .disabled(selected.isEmpty)
         } else {
             Button("Cancel import", action: cancel)
-                .font(.dm(14, .medium)).frame(minHeight: 44)
+                .buttonStyle(VaultTextActionStyle())
                 .accessibilityIdentifier("import.cancel")
         }
     }
@@ -493,19 +518,17 @@ struct SampleImportView: View {
     }
 
     @ViewBuilder private var paused: some View {
-        bar { step = .review }
         result("import-paused", title: "import paused.",
                detail: "No files have been saved yet.\nYour originals are still in place.")
         Button("Retry import", action: save)
             .buttonStyle(VaultActionStyle())
             .accessibilityIdentifier("import.retry")
         Button("Review items") { step = .review }
-            .font(.dm(14, .medium)).frame(minHeight: 44)
+            .buttonStyle(VaultTextActionStyle())
             .accessibilityIdentifier("import.resumeReview")
     }
 
     @ViewBuilder private func complete(_ total: Int) -> some View {
-        bar()
         let items = total == 1 ? "1 item" : "\(total) items"
         let detail = switch source {
         case .folder: "Saved \(destination ?? "folder") with \(items). Your originals are unchanged."
@@ -517,7 +540,7 @@ struct SampleImportView: View {
             .buttonStyle(VaultActionStyle())
             .accessibilityIdentifier("import.viewFiles")
         Button("Add more") { step = .add }
-            .font(.dm(14, .medium)).frame(minHeight: 44)
+            .buttonStyle(VaultTextActionStyle())
             .accessibilityIdentifier("import.addMore")
     }
 }

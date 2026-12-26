@@ -1,6 +1,6 @@
 # Publication review for the Vault policies
 
-Prepared 2026-12-24. This is an internal handoff, not a public privacy notice or a certification of legal compliance. The privacy policy and terms contain the agreed publisher decisions; their draft status remains visible because the date and legal checks below are unfinished.
+Updated 2026-12-25. This review tracks the draft privacy policy and terms. First sharing, legal review and the venue decision below are pending.
 
 ## Agreed decisions
 
@@ -10,7 +10,7 @@ Prepared 2026-12-24. This is an internal handoff, not a public privacy notice or
 - Both documents take effect on first sharing, including a private tester, friend or family member. Insert the actual calendar date in both documents before distribution.
 - Privacy requests receive an acknowledgment within seven calendar days. Resolution deadlines are separate and follow applicable law.
 - Routine support correspondence is deleted 90 days after resolution, subject to specific legal retention obligations. This is a manual publisher process, not an app feature.
-- Indian law and competent Mumbai courts are specified with a mandatory-local-rights exception.
+- The draft retains Indian law and mandatory local rights. The latest edit removes the proposed choice of court. Confirm this change before sharing.
 - No new in-app notification feature or mailing list was approved or built. Future notice/consent wording is limited to what applicable law requires.
 
 ## Information still needed from the publisher
@@ -24,7 +24,7 @@ The actual first-sharing date is the only unconditional factual placeholder. Do 
 3. Verify the support providers and transfers. ImprovMX forwards to a personal Gmail account. Check the actual account terms, processing roles, required processor agreements and lawful international-transfer arrangements for covered regions. Do not claim a Google Workspace agreement, signed transfer clauses or a regional representative exists. The public draft discloses recipients and countries without inventing safeguards. Where required, add the actual transfer mechanism and how users can obtain its details before publication.
 4. Confirm the support legal basis and workflow. Document the legitimate-interest assessment where that basis applies and the Indian basis for voluntary support correspondence. Test acknowledgment, resolution tracking and deletion of inbox/sent/attachment/trash copies using synthetic messages. Apply the applicable full-response deadline; seven-day acknowledgment does not extend it. The forwarding test proved receipt only. Confirm that replies and provider backups are handled as intended.
 5. Match disclosures to the release build. Preserve accurate preview, export, camera, temporary-file and deletion limitations until those behaviors change. Source searches found no developer networking or analytics integration in the inspected Swift files. Signed-device traffic checks remain open. The offline reader now displays both provider policy addresses as selectable text from the bundled notice. It uses local navigation for privacy, terms, licensing and branding. Verify selection and VoiceOver on a device. Confirm the destinations and public policy links on the hosted copy before sharing.
-6. Review terms with qualified counsel for the intended distribution. Check enforceability of the age/capacity rule, Mumbai jurisdiction, warranty wording and any mandatory consumer rules. No arbitration, zero-value liability cap or restriction on Apache rights has been added. Worldwide intent is not proof of worldwide compliance or distribution clearance.
+6. Review terms with qualified counsel for the intended distribution. Check the age and capacity rule, choice of law, omission of a specific court, warranty wording and mandatory consumer rules. No arbitration, zero-value liability cap or restriction on Apache rights has been added. Worldwide intent is not proof of worldwide compliance or distribution clearance.
 7. Publish the approved documents at stable public URLs, insert the first-sharing date in YYYY-MM-DD form, remove draft/review markers only after approval, and rebuild so bundled copies match. Use the existing release-checklist and archive checks. Do not change the checker to bypass unfinished disclosures. Public-hosting logs/cookies need their own assessment; the offline-app statements do not cover an uninspected website.
 
 ## Operational checks

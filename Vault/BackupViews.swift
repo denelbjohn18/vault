@@ -13,15 +13,22 @@ struct BackupView: View {
     var body: some View {
         let file = session.preparedFile
         let testing = !restoring && session.selectedFile != nil
-        VaultPage {
-            RoundButton(name: "Back", icon: "caret-left") {
-                if restoring { session.cancelSetup() } else { session.closeBackup() }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            PageTitle(text: restoring ? "restore a backup." : testing ? "test a backup." : "back up this vault.")
-                .padding(.top, 20)
-            Illustration(name: restoring || testing ? "file-search" : "saved", height: 124)
-                .padding(.vertical, 12)
-            if restoring || testing { restoreControls } else { saveControls }
+        VStack(spacing: 0) {
+            VaultToolbar {
+                RoundButton(name: "Back", icon: "caret-left") {
+                    if restoring { session.cancelSetup() } else { session.closeBackup() }
+                }
+                Spacer()
+                if !restoring {
+                    RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
+                }
+            }
+            VaultPage {
+                PageTitle(text: restoring ? "restore a backup." : testing ? "test a backup." : "back up this vault.")
+                Illustration(name: restoring || testing ? "file-search" : "saved", height: 124)
+                    .padding(.vertical, 12)
+                if restoring || testing { restoreControls } else { saveControls }
+            }
         }
         .onDisappear { words = "" }
         .onChange(of: file?.id) { _, id in exporting = id != nil }
@@ -66,11 +73,11 @@ struct BackupView: View {
         .accessibilityIdentifier("backup.files")
         .disabled(!RecoveryWords.validLength(words) || session.preparedFile != nil)
         Button("Test a backup") { chooseFile() }
-            .font(.dm(15, .medium)).frame(minHeight: 44)
+            .buttonStyle(VaultTextActionStyle())
             .accessibilityHint("Verify a backup from Files without changing this vault.")
             .accessibilityIdentifier("backup.test")
         Button("Restore a backup", action: session.showRestore)
-            .font(.dm(14, .medium)).frame(minHeight: 44)
+            .buttonStyle(VaultTextActionStyle())
     }
 
     @ViewBuilder private var restoreControls: some View {

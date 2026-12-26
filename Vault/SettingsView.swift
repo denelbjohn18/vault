@@ -14,30 +14,32 @@ struct SettingsView: View {
     @State private var checkResult = ""
 
     var body: some View {
-        VaultPage(bottom: 126) {
-            HStack {
+        VStack(spacing: 0) {
+            VaultToolbar {
                 RoundButton(name: "Back", icon: "caret-left", action: back)
                 Spacer()
                 RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
             }
-            PageTitle(text: "vault settings.", face: "curious").padding(.top, 18)
-            subtitle("Manage access, backups and local storage.")
-            panel {
-                row("shield-check", "Privacy & locking") { page = .privacy }
-                row("archive", "Backup & restore") { session.showBackup() }
-                row("hard-drives", "Vault storage") {
-                    checkResult = ""
-                    page = .storage
+            VaultPage(bottom: 126) {
+                PageTitle(text: "vault settings.", face: "curious")
+                subtitle("Manage access, backups and local storage.")
+                panel {
+                    row("shield-check", "Privacy & locking") { page = .privacy }
+                    row("archive", "Backup & restore") { session.showBackup() }
+                    row("hard-drives", "Vault storage") {
+                        checkResult = ""
+                        page = .storage
+                    }
+                    row("key", "Recovery words") {
+                        message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
+                    }
+                    row("dots-nine", "Change pattern") { session.showRecovery() }
+                    row("info", "Offline guide") { page = .guide }
+                    row("shield-check", "Privacy and deletion") { page = .notice }
                 }
-                row("key", "Recovery words") {
-                    message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
-                }
-                row("dots-nine", "Change pattern") { session.showRecovery() }
-                row("info", "Offline guide") { page = .guide }
-                row("shield-check", "Privacy and deletion") { page = .notice }
+                Spacer(minLength: 22)
+                Button("Lock vault", action: session.lock).buttonStyle(VaultActionStyle())
             }
-            Spacer(minLength: 22)
-            Button("Lock vault", action: session.lock).buttonStyle(VaultActionStyle())
         }
         .alert("Vault", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") { message = nil }
@@ -46,14 +48,19 @@ struct SettingsView: View {
             if selection == .notice {
                 PrivacyNotice()
             } else {
-                VaultPage {
-                    RoundButton(name: "Back", icon: "caret-left") { page = nil }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if selection == .storage { storage }
-                    else if selection == .privacy { privacy }
-                    else { guide }
-                    Spacer(minLength: 20)
-                    Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
+                VStack(spacing: 0) {
+                    VaultToolbar {
+                        RoundButton(name: "Back", icon: "caret-left") { page = nil }
+                        Spacer()
+                        RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
+                    }
+                    VaultPage {
+                        if selection == .storage { storage }
+                        else if selection == .privacy { privacy }
+                        else { guide }
+                        Spacer(minLength: 20)
+                        Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
+                    }
                 }
                 .disabled(library.saving && selection != .storage)
                 .buttonStyle(.plain).font(.dm(15)).foregroundStyle(Color.ink)
@@ -117,6 +124,7 @@ struct SettingsView: View {
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
+                .frame(minHeight: 44)
                 .tint(Color.ink)
                 .accessibilityIdentifier("privacy.idle")
             }
@@ -129,7 +137,7 @@ struct SettingsView: View {
             Toggle("Hide pattern trail", isOn: $session.hideTrail).modifier(SettingsRow())
         }
         .tint(Color.switchOn)
-        subtitle("The idle timer and pattern trail apply to all vaults on this device. Only video recording pauses the timer. Locking can interrupt a transfer. Backgrounding locks immediately. Vault locks when it detects screen recording or mirroring. Screenshots are still possible.")
+        subtitle("The idle timer and pattern trail apply to all vaults on this device. Only video recording pauses the timer. Switching apps locks open vaults immediately and can interrupt a transfer. During setup, you can leave the recovery words screen for up to 1 minute. Vault locks when it detects screen recording or mirroring. Screenshots are still possible.")
             .padding(.top, 12)
         Illustration(name: "privacy", height: 116)
     }
@@ -177,7 +185,7 @@ struct SettingsView: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image("icon-" + icon).resizable().frame(width: 22, height: 22).accessibilityHidden(true)
-                Text(label)
+                Text(label).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let value { Text(value).font(.dm(13)).foregroundStyle(Color.secondaryInk) }
                 Image("icon-caret-right").resizable().frame(width: 15, height: 15)

@@ -45,7 +45,7 @@ struct LibraryRoot: View {
             }
         }
         .fullScreenCover(isPresented: $importing) {
-            SampleImportView(library: library) { importedFolder in
+            SampleImportView(library: library, lock: session.lock) { importedFolder in
                 completedFirstImport = true
                 tab = importedFolder ? .folders : .files
             } close: {
@@ -55,39 +55,37 @@ struct LibraryRoot: View {
     }
 
     private var empty: some View {
-        VaultPage {
-            RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            Spacer(minLength: 16)
-            Text("all yours.").font(.dm(33, .heavy)).tracking(-0.95)
-                .accessibilityAddTraits(.isHeader)
-            Text("Your first vault is empty.").foregroundStyle(Color.secondaryInk).padding(.top, 16)
-            Illustration(name: "first-import", height: 206)
-            Spacer(minLength: 16)
-            Button("Add your first items") { importing = true }.buttonStyle(VaultActionStyle())
+        VStack(spacing: 0) {
+            VaultToolbar {
+                Spacer()
+                RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
+            }
+            VaultPage {
+                Spacer(minLength: 16)
+                Text("all yours.").font(.dm(33, .heavy)).tracking(-0.95)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Your first vault is empty.").foregroundStyle(Color.secondaryInk).padding(.top, 16)
+                Illustration(name: "first-import", height: 206)
+                Spacer(minLength: 16)
+                Button("Add your first items") { importing = true }.buttonStyle(VaultActionStyle())
+            }
+            .multilineTextAlignment(.center)
         }
     }
 
     private var dock: some View {
-        VStack(spacing: 8) {
-            if tab == .files {
-                Button { importing = true } label: {
-                    Image("icon-plus").resizable().frame(width: 26, height: 26)
-                        .foregroundStyle(.white).frame(width: 56, height: 45)
-                        .background(Color.ink, in: Capsule())
-                }
-                .accessibilityLabel("Add items")
-            }
+        HStack(spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(LibraryTab.allCases, id: \.self) { item in
                     Button { tab = item } label: {
                         VStack(spacing: 3) {
                             Image("icon-" + item.icon).resizable().frame(width: 21, height: 21)
                                 .accessibilityHidden(true)
-                            Text(item.rawValue).font(.dm(10, .medium))
+                            Text(item.rawValue).font(.dm(11, .medium)).lineLimit(1)
+                                .minimumScaleFactor(0.85)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 53)
-                        .background(Color.ink.opacity(tab == item ? 0.067 : 0), in: Capsule())
+                        .frame(maxWidth: .infinity, minHeight: 49)
+                        .background(Color.ink.opacity(tab == item ? 0.08 : 0), in: Capsule())
                         .contentShape(Capsule())
                     }
                     .accessibilityLabel(item.rawValue)
@@ -95,10 +93,20 @@ struct LibraryRoot: View {
                 }
             }
             .padding(4)
-            .background(.white.opacity(opaqueDock ? 1 : 0.85), in: Capsule())
+            .background(Color.white.opacity(opaqueDock ? 1 : 0.85), in: Capsule())
             .background(.thinMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(.white))
+            if tab == .files {
+                Button { importing = true } label: {
+                    Image("icon-plus").resizable().frame(width: 26, height: 26)
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(Color.ink, in: Circle())
+                }
+                .accessibilityLabel("Add items")
+            }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .foregroundStyle(Color.ink)
         .shadow(color: .black.opacity(0.08), radius: 14, y: 7)
         .padding(.horizontal, 21)
         .frame(maxWidth: 560)

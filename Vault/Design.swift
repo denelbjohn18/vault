@@ -47,6 +47,20 @@ struct VaultActionStyle: ButtonStyle {
     }
 }
 
+struct VaultTextActionStyle: ButtonStyle {
+    var size: CGFloat = 14
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.dm(size, .medium))
+            .multilineTextAlignment(.center)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.35)
+    }
+}
+
 struct RoundButton: View {
     let name: String
     let icon: String
@@ -63,6 +77,24 @@ struct RoundButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
+    }
+}
+
+/// Keep navigation and the one-tap lock within reach as the library scrolls.
+struct VaultToolbar<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        HStack(spacing: 8, content: content)
+            .frame(minHeight: 44)
+            .padding(.horizontal, 16)
+            .padding(.top, 10).padding(.bottom, 6)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            .font(.dm(15, .medium))
+            .foregroundStyle(Color.ink)
+            .buttonStyle(.plain)
+            .background(Color.appCanvas.ignoresSafeArea(edges: .top))
     }
 }
 
