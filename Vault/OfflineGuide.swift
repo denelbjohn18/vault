@@ -23,6 +23,9 @@ struct OfflineGuide: View {
             question("How do I save and test a backup?",
                      "In Backup & restore, choose Save a backup. Enter your nine words and tap Save encrypted file. Save to a separate drive and keep the words elsewhere. Choose Test a backup to verify the file without changing this vault.")
             divider
+            question("How do I rescue files on this phone?",
+                     "Tap Recover, enter your nine words and tap Rescue files. For a saved backup, tap Restore a backup, choose the file, enter its words and tap Open read-only. Select items and tap Save encrypted selection for a separate backup with new words. Exported originals are unencrypted.")
+            divider
             question("How do I move to a new device?",
                      "On the new device, tap Restore a backup. Choose the file, enter its nine words and tap Verify backup. Set a new pattern. Check your files and folders before removing anything from the old device.")
         }

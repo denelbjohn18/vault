@@ -78,20 +78,24 @@ struct CatalogRescueTests {
         await #expect(throws: StoreError.noMatch) { try await store.rescue(words: self.words) }
     }
 
-    @Test func unreadableSpareNeverOverwritesHealthyPrimary() async throws {
+    @Test(arguments: [true, false])
+    func unreadableCompanionNeverOverwritesHealthyPrimary(damageReceipt: Bool) async throws {
         defer { install.cleanup() }
         let store = install.launch()
         let lib = try await create(store)
         let id = try #require(store.currentVaultID)
         let data = try Data(contentsOf: files.slot(id))
         store.lock()
-        try FileManager.default.removeItem(at: files.mirror(id))
-        try FileManager.default.createDirectory(at: files.mirror(id), withIntermediateDirectories: false)
+        let broken = damageReceipt ? files.receipt(id) : files.mirror(id)
+        try FileManager.default.removeItem(at: broken)
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: false)
+        let readOnly = try await store.rescue(words: words)
+        #expect(readOnly.isRescue && readOnly.lengths == lib.lengths)
         let reopened = try await store.unlock(pattern: pattern)
         #expect(reopened.lengths == lib.lengths)
         #expect(store.needsBackup(reopened.handle))
         #expect(try Data(contentsOf: files.slot(id)) == data)
-        try FileManager.default.removeItem(at: files.mirror(id))
+        try FileManager.default.removeItem(at: broken)
         let retried = try await store.unlock(pattern: pattern)
         #expect(!store.needsBackup(retried.handle))
         #expect(try Data(contentsOf: files.mirror(id)) == data)
@@ -107,7 +111,9 @@ struct CatalogRescueTests {
             store.lock()
             if removeCopy { try files.retireMirror(id) }
             else { try FileManager.default.removeItem(at: files.receipt(id)) }
-            await #expect(throws: StoreError.noMatch) { try await store.rescue(words: self.words) }
+            // Read-only rescue can also use a valid primary before the copy is rebuilt.
+            let readOnly = try await store.rescue(words: words)
+            #expect(readOnly.isRescue && readOnly.lengths == library.lengths)
             let reopened = try await store.unlock(pattern: pattern)
             #expect(reopened.lengths == library.lengths)
             #expect(try Data(contentsOf: files.slot(id)) == primary)

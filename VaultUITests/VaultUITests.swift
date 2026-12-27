@@ -62,6 +62,31 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Poppy field"].exists)
     }
 
+    func testReadOnlyRescueReviewsSelectedFilesAndLocks() {
+        beginSetup()
+        reviewFirstImport()
+        finishFirstImport()
+        tapVisibleLock()
+        tap("Recover")
+        enterWords(submit: "recover.rescue")
+        expectText("Rescue files")
+        XCTAssertFalse(app.buttons["rescue.export"].isEnabled)
+        tap("rescue.item.10")
+        XCTAssertTrue(app.buttons["rescue.export"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("rescue.export")
+        expectText("review export.")
+        expectText("1 original")
+        expectText("Sample-10.png")
+        XCTAssertFalse(app.staticTexts["Sample-11.png"].exists)
+        tap("export.cancel")
+        expectText("Rescue files")
+        tapVisibleLock()
+        XCTAssertFalse(app.buttons["rescue.item.10"].exists)
+        enter(pattern, submit: "Unlock")
+        expectText("your files.")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
+    }
+
     func testFilesAndFolders() {
         beginSetup()
         openFirstImport()
@@ -1004,6 +1029,28 @@ final class VaultUITests: XCTestCase {
         saveAndRestoreLocalArchive()
         XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
         XCTAssertTrue(app.buttons["Through the arch"].exists)
+        // Open the same file again on the installation that now uses its words.
+        tapVisibleLock()
+        tap("Recover")
+        tap("recover.restore")
+        tap("backup.files")
+        chooseArchive(prefix: "Vault-", location: "On My iPhone")
+        tap("backup.rescue")
+        expectText("Rescue files")
+        XCTAssertTrue(app.buttons["rescue.item.10"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["Backup & restore"].exists)
+        tap("rescue.item.10")
+        XCTAssertTrue(app.buttons["rescue.encrypted"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        tap("rescue.encrypted")
+        XCTAssertTrue(app.staticTexts["rescue.words"].waitForExistence(timeout: 12))
+        tap("I saved the new words")
+        XCTAssertTrue(app.secureTextFields["rescue.confirm"].exists)
+        XCTAssertFalse(app.buttons["Save encrypted file"].isEnabled)
+        tapVisibleLock()
+        XCTAssertFalse(app.secureTextFields["rescue.confirm"].exists)
+        enter(Array(pattern.reversed()), submit: "Unlock")
+        expectText("your files.")
+        XCTAssertTrue(app.buttons["Poppy field"].waitForExistence(timeout: 12))
         #if VAULT_IDLE_REHEARSAL
         checkHiddenImportOnIdleLock()
         #endif
@@ -1595,7 +1642,7 @@ final class VaultUITests: XCTestCase {
         }
     }
 
-    private func enterWords() {
+    private func enterWords(submit: String = "words.submit") {
         let field = app.secureTextFields["words.entry"]
         XCTAssertTrue(field.waitForExistence(timeout: 12))
         field.tap()
@@ -1603,7 +1650,7 @@ final class VaultUITests: XCTestCase {
         // Return invokes the field's Done action without an offscreen keyboard-button lookup.
         field.typeText(recoveryWords + "\n")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
-        tap("words.submit")
+        tap(submit)
     }
 
     private func enter(_ dots: [Int], submit: String) {

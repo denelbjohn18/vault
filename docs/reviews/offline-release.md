@@ -11,6 +11,12 @@
 
 The check uses the [same archive reader](../../Vault/BackupFile.swift) as restore for formats 1 and 2. [Session tests](../../VaultTests/VaultSessionTests.swift) compare the active store and input archive before and after rehearsal. [Archive tests](../../VaultTests/BackupFileTests.swift) cover empty archives, an empty file, a multi-chunk sample, the older format and damage to a different file.
 
+## Recover files without changing a vault
+
+- **Recover → Rescue files** uses the nine words to open a local catalog read-only. Other damaged vaults can stay on the device. Test the [catalog recovery drill](catalog-rescue.md) on disposable data before release.
+- **Restore a backup → Open read-only** verifies the whole archive and lets you select files even when its words already belong to a local vault. Standard restore still refuses duplicate words. Reviewed exports are unencrypted.
+- Check both earlier vault formats before and after upgrade. Keep a verified backup on a separate device. Older app versions cannot open a directory with the new catalog companion files.
+
 ## Privacy and access
 
 - **Settings → Privacy & locking** offers 1, 2 or 5 minutes of idle time. The default is 2. The preference applies across this installation, like the pattern trail. Filename and folder cover choices belong to each encrypted vault. Earlier catalogs without a cover preference still show their covers. **Hide filenames** also hides both Live Photo filenames during import review. Folder names, system pickers and exported metadata can still reveal information.

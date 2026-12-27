@@ -11,7 +11,7 @@ struct StorageFiles {
     // Rescue never runs staging cleanup, enrolls keys or changes a published file.
     func rescueIDs() throws -> Set<UUID> {
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
-        return Set(names.compactMap { Self.uuid($0, suffix: ".mirror") })
+        return Set(names.compactMap { Self.uuid($0, suffix: "") ?? Self.uuid($0, suffix: ".mirror") })
     }
 
     private func directory(_ vault: UUID) -> URL { root.appending(path: vault.uuidString + ".objects") }

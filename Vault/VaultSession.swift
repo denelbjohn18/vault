@@ -285,7 +285,7 @@ final class VaultSession {
     }
 
     func showBackup() {
-        guard case .library(let library, _) = route, !library.saving, library.isUnlocked else { return }
+        guard case .library(let library, _) = route, !library.fromArchive, !library.saving, library.isUnlocked else { return }
         route = .backup(library)
     }
 
@@ -314,11 +314,41 @@ final class VaultSession {
         }
     }
 
+    func cancelRescueCopy() {
+        guard case .library(let library, _) = route, library.fromArchive,
+              operation == nil, preparedFile == nil else { return }
+        words = ""
+    }
+
+    func saveRescueCopy(_ selection: Set<Int>, confirmation: String) {
+        guard case .library(let library, _) = route, library.fromArchive, library.isUnlocked,
+              !selection.isEmpty, preparedFile == nil, RecoveryWords.validLength(words) else { return }
+        guard VaultCrypto.normalize(confirmation) == words else {
+            notice = "The new words don’t match. Check the order and try again."
+            return
+        }
+        run {
+            self.transferStatus = "Encrypting and verifying selected files…"
+            do {
+                let file = try await library.copyFromArchive(selection, words: self.words)
+                try Task.checkCancellation()
+                guard library.isUnlocked else { throw StoreError.locked }
+                self.preparedFile = file
+            } catch {
+                if !Task.isCancelled {
+                    self.notice = "Couldn’t save the selection. Check available space and try again. Your backup is unchanged."
+                }
+            }
+        }
+    }
+
     func finishFileExport(_ id: UUID, result: Result<URL, Error>?) {
-        guard case .backup = route, preparedFile?.id == id else { return }
+        guard preparedFile?.id == id else { return }
         preparedFile = nil
         switch result {
-        case .success: notice = "Files accepted your encrypted backup. Use Test a backup to verify the saved copy."
+        case .success:
+            cancelRescueCopy()
+            notice = "Files accepted your encrypted backup. Use Test a backup to verify the saved copy."
         case .failure: notice = "Files couldn’t confirm the save. Check the destination before trying again."
         case nil: break
         }
@@ -377,6 +407,16 @@ final class VaultSession {
             case .compared:
                 "Backup test passed. All files verified and one file restored temporarily. Your vault is unchanged."
             }
+        }
+    }
+
+    func rescueBackup(words: String) {
+        guard case .restore = route, fileRequest == nil, let file = selectedFile, canAttempt(words) else { return }
+        run {
+            self.transferStatus = "Verifying every file…"
+            let opened = try await self.store.rescue(file, words: words)
+            try self.present(opened)
+            self.delay.reset()
         }
     }
 
@@ -456,7 +496,7 @@ final class VaultSession {
         try Task.checkCancellation()
         guard store.isCurrent(opened.handle) else { throw StoreError.locked }
         let library = try SampleLibrary(store: store, opened: opened)
-        hasExistingVault = true
+        if !library.fromArchive { hasExistingVault = true }
         fileRequest = nil
         selectedFile = nil
         copiedChange = nil  // Allow pasting after setup. iOS expires the item independently.
@@ -504,7 +544,7 @@ final class VaultSession {
                 if selectionIsConfirmed, error as? StoreError != .duplicatePattern {
                     showRestore()
                     notice = error as? StoreError == .duplicateWords
-                        ? "A vault already uses these words here. Unlock it or restore on a different device."
+                        ? "A vault already uses these words. Choose the backup again and tap Open read-only to rescue files here."
                         : "Restore stopped. No existing vault was replaced. Check free space and try again."
                     return
                 }

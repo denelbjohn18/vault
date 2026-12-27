@@ -158,6 +158,7 @@ actor OfflineStore {
         // Replacing the handle on lock or a new unlock drops the cache, even if an old view survives.
         let thumbnails = ThumbnailCache()
         var session: Session?
+        var archive: RescueArchive?
         var mirrorUnavailable = false
     }
 
@@ -194,7 +195,11 @@ actor OfflineStore {
     }
 
     nonisolated func isCurrent(_ handle: VaultHandle) -> Bool {
-        state.withLock { $0.handle == handle && $0.session != nil }
+        state.withLock { $0.handle == handle && ($0.session != nil || $0.archive != nil) }
+    }
+
+    nonisolated func isArchive(_ handle: VaultHandle) -> Bool {
+        state.withLock { $0.handle == handle && $0.archive != nil }
     }
 
     // A numeric item ID can be reused after a purge, even within one unlock.
@@ -214,7 +219,7 @@ actor OfflineStore {
         }
     }
 
-    private func check(_ handle: VaultHandle) throws {
+    private nonisolated func check(_ handle: VaultHandle) throws {
         guard !Task.isCancelled, state.withLock({ $0.handle == handle }) else { throw StoreError.locked }
     }
 
@@ -224,12 +229,17 @@ actor OfflineStore {
 
     private func load(_ id: UUID) throws -> Slot {
         let slot = try Slot(at: files.slot(id), id: id)
-        if let generation = try files.currentDigest(id), generation != slot.digest,
-           let copy = try? Slot(at: files.mirror(id), id: id), copy.digest == generation {
-            // Two internally consistent generations disagree. Never roll back automatically.
-            throw StoreError.corrupt
-        }
+        try checkGeneration(slot)
         return slot
+    }
+
+    private func checkGeneration(_ slot: Slot) throws {
+        // An unreadable receipt alone should not strand the primary. A different
+        // intact copy requires a receipt confirming which generation is current.
+        guard (try? files.currentDigest(slot.id)) != slot.digest,
+              let copy = try? Slot(at: files.mirror(slot.id), id: slot.id),
+              copy.digest != slot.digest else { return }
+        throw StoreError.corrupt
     }
 
     private func verifiedMirror(_ id: UUID) throws -> Slot {
@@ -247,6 +257,42 @@ actor OfflineStore {
         try files.installMirror(pair, for: slot.id)
     }
 
+    // Never run normal enrollment, change a pattern or scan local vaults for
+    // a portable backup. A matching phrase on this phone is not a conflict.
+    nonisolated(nonsending) func rescue(_ file: BackupFile, words: String) async throws -> OpenedVault {
+        try await openArchive(file, words: words, handle: begin())
+    }
+
+    private func openArchive(_ file: BackupFile, words: String, handle: VaultHandle) throws -> OpenedVault {
+        let archive = try RescueArchive(file: file, words: words) { try self.check(handle) }
+        return try activateArchive(archive, handle: handle)
+    }
+
+    private func activateArchive(_ archive: RescueArchive, handle: VaultHandle) throws -> OpenedVault {
+        try state.withLock {
+            guard !Task.isCancelled, $0.handle == handle else { throw StoreError.locked }
+            $0.archive = archive
+        }
+        return OpenedVault(handle: handle, catalog: archive.catalog, lengths: archive.lengths, isRescue: true)
+    }
+
+    func copyFromArchive(handle: VaultHandle, selection: Set<Int>, words: String) async throws -> BackupFile {
+        guard let archive = state.withLock({ $0.handle == handle ? $0.archive : nil }) else { throw StoreError.locked }
+        let file = try await archive.copy(selection, words: words) { try self.check(handle) }
+        try check(handle)
+        return file
+    }
+
+    // Old vaults may have no mirror yet. Prefer an intact primary. Only a
+    // receipt-matched spare may stand in for an unreadable primary.
+    private func rescueSlot(_ id: UUID) throws -> Slot {
+        if let primary = try? Slot(at: files.slot(id), id: id) {
+            try checkGeneration(primary)
+            return primary
+        }
+        return try verifiedMirror(id)
+    }
+
     // Explicit recovery only. Never activate the spare for a pattern, publish it
     // over a damaged catalog or reconcile originals against it.
     nonisolated(nonsending) func rescue(words: String) async throws -> OpenedVault {
@@ -258,10 +304,7 @@ actor OfflineStore {
             var match: Match?
             for id in try files.rescueIDs() {
                 try check(handle)
-                guard let slot = try? verifiedMirror(id) else { continue }
-                if let primary = try? Slot(at: files.slot(id), id: id), primary.digest != slot.digest {
-                    continue
-                }
+                guard let slot = try? rescueSlot(id) else { continue }
                 let key = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
                 if let keys = try slot.unwrap(key, byWords: true) {
                     guard match == nil else { throw StoreError.corrupt }
@@ -271,14 +314,16 @@ actor OfflineStore {
             try check(handle)
             guard let match else { throw StoreError.noMatch }
             let snapshot = try match.slot.snapshot(using: match.master)
-            guard snapshot.legacy == nil else { throw StoreError.corrupt }
+            if let originals = snapshot.legacy {
+                return try activateArchive(RescueArchive(catalog: snapshot.catalog, originals: originals), handle: handle)
+            }
             try activate(match.slot, match.master, snapshot, handle, rescue: true) {}
             return snapshot.opened(handle, rescue: true)
         }
     }
 
     private func catalogForReading(_ session: Session) throws -> Slot {
-        let slot = try session.rescue ? verifiedMirror(session.id) : load(session.id)
+        let slot = try session.rescue ? rescueSlot(session.id) : load(session.id)
         guard slot.digest == session.digest else { throw StoreError.locked }
         return slot
     }
@@ -541,8 +586,14 @@ actor OfflineStore {
         }
     }
 
-    func read(handle: VaultHandle, id: Int, range: Range<UInt64>) throws -> Data {
-        try perform {
+    func read(handle: VaultHandle, id: Int, range: Range<UInt64>) async throws -> Data {
+        try check(handle)
+        if let archive = state.withLock({ $0.handle == handle ? $0.archive : nil }) {
+            let data = try await archive.read(id, range: range)
+            try check(handle)
+            return data
+        }
+        return try perform {
             let session = try current(handle)
             _ = try catalogForReading(session)
             guard let object = session.objects[id] else { throw StoreError.corrupt }

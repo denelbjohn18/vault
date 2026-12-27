@@ -25,7 +25,7 @@ A local pattern reset requires the nine words and an intact local vault. Restori
 | Wrong words at restore or unreadable key envelope | No vault is created. Check the words and try another copy if necessary. |
 | Truncation, altered payload, unsupported version or invalid catalog | Reject the entire archive before publishing a vault. Keep the source file. |
 | Pattern already in use | Pick a different pattern. No existing vault is replaced. |
-| Words already in use | Stop. Recover the existing local vault or test the backup on a fresh installation. |
+| Words already in use | Installing a duplicate stops. In current builds, choose **Open read-only** to [rescue selected files](catalog-rescue.md) on the same device. |
 | Cancel or lock | Discard pending selection and ignore late picker callbacks. A file already handed to Files may remain there. |
 | Interrupted local restore | Before publication, discard known pending objects and the staging file on next discovery. After publication, keep the complete vault. Preserve unrecognized files and block new enrollment when cleanup is unresolved. |
 
@@ -62,7 +62,7 @@ xcodebuild -project Vault.xcodeproj -scheme Vault \
   OTHER_SWIFT_FLAGS='$(inherited) -DVAULT_FILES_REHEARSAL' test
 ```
 
-The [opt-in UI test](../../VaultUITests/VaultUITests.swift) saves to On My iPhone, terminates the app and relaunches with a new store, defaults and Keychain service. It chooses the archive through the system picker and checks both restored photos. It leaves the app installed.
+The [opt-in UI test](../../VaultUITests/VaultUITests.swift) saves to On My iPhone, terminates the app and relaunches with a new store, defaults and Keychain service. It chooses the archive through the system picker and checks both restored photos. It opens the same archive read-only, locks and checks that the restored pattern still works. It leaves the app installed.
 
 ### Local validation with Xcode 27.3
 

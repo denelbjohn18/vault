@@ -88,6 +88,7 @@ final class SampleLibrary {
     private let store: OfflineStore
     private let handle: VaultHandle
     let isRescue: Bool
+    let fromArchive: Bool
     private var thumbnails: NSCache<NSUUID, CGImage>? { store.thumbnails(for: handle)?.images }
     private(set) var catalog: LibraryCatalog
     private(set) var lengths: [Int: UInt64]
@@ -113,6 +114,7 @@ final class SampleLibrary {
         self.store = store
         handle = opened.handle
         isRescue = opened.isRescue
+        fromArchive = store.isArchive(opened.handle)
         needsBackup = store.needsBackup(opened.handle)
         catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: opened.catalog)
         lengths = opened.lengths
@@ -175,6 +177,11 @@ final class SampleLibrary {
         let file = try await store.encryptedBackup(handle: handle, id: UUID(), words: words)
         guard isUnlocked else { throw StoreError.locked }
         return file
+    }
+
+    func copyFromArchive(_ selection: Set<Int>, words: String) async throws -> BackupFile {
+        guard fromArchive, isUnlocked else { throw StoreError.locked }
+        return try await store.copyFromArchive(handle: handle, selection: selection, words: words)
     }
 
     func read(_ id: Int, range: Range<UInt64>) async throws -> Data {

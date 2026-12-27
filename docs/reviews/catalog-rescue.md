@@ -20,3 +20,11 @@ Existing slots acquire copies on their next successful authenticated open. A fai
 Use disposable files. Take a manual backup, lock, damage the synthetic primary and select Recover → Rescue files with its nine words. Check the selected originals through export review. Save a separate encrypted backup of active files where possible. Trash requires a separate explicit selection for export. The rescue view cannot edit originals, change access, purge or run an import. Lock revokes the view.
 
 Repeat after changing the pattern, purging a file and interrupting a save. Check that an old copy with the current receipt is rejected, an uncommitted batch never appears and a lock cannot publish new data. A storage failure during publication can temporarily reduce redundancy. Test device power interruptions separately from ordinary process exits.
+
+## Same-device recovery
+
+Rescue files can open a healthy local catalog when a different vault is damaged. It skips unreadable candidates, rejects ambiguous matches and does not reset a pattern. Legacy inline files are available for reviewed export without migration. Regular enrollment and pattern changes still require all catalogs to be readable.
+
+To retrieve files from an earlier backup, choose Restore a backup → Open read-only. Check the entire archive before showing any items. Attempt the same operation with an altered last chunk, a canceled task and incorrect words. None should open. Check that normal restore still refuses duplicate recovery words and that the local files are identical after rescue. The read-only session uses the protected temporary backup copy. Exported originals leave Vault unencrypted.
+
+Choose **Save encrypted selection** for a new portable archive. Save the newly generated words separately and confirm them before exporting. Only selected active items, their linked resources and their favorites are copied. Folder paths are omitted. The app reads back the temporary archive before offering it to Files. Choose a new destination, test the saved file, then restore with its new words and an unused pattern to create a separate vault. No existing vault is merged or replaced.

@@ -45,6 +45,17 @@ struct BackupView: View {
                         .buttonStyle(VaultActionStyle())
                         .accessibilityIdentifier(restoring ? "backup.verify" : "backup.runTest")
                         .disabled(!RecoveryWords.validLength(words))
+                        if restoring {
+                            Button("Open read-only") {
+                                editing = false
+                                session.rescueBackup(words: words)
+                                words = ""
+                            }
+                            .buttonStyle(VaultTextActionStyle())
+                            .accessibilityIdentifier("backup.rescue")
+                            .disabled(!RecoveryWords.validLength(words))
+                            hint("Rescue files without installing a vault, even if these words are already in use.")
+                        }
                     } else {
                         chooseBackup
                     }
@@ -172,6 +183,9 @@ struct BackupView: View {
         Illustration(name: "file-search", height: 150).padding(.vertical, 32)
         Text("Choose a .vaultbackup file and enter its nine recovery words.")
             .font(.dm(17, .semibold)).frame(maxWidth: 320).multilineTextAlignment(.center)
+        if restoring {
+            hint("Already using those words here? Choose Open read-only after selecting the file. You can save items to a separate encrypted backup.")
+        }
         hint("Vault restores a separate copy. Your existing vaults stay unchanged.")
         Spacer(minLength: 24)
         Button("Choose backup in Files", action: chooseFile)
