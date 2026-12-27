@@ -5,7 +5,6 @@ struct LibraryView: View {
     let library: SampleLibrary
     private var samples: [Int] { library.samples }
     private var folders: [String: [Int]] { library.folders }
-    private var hideFilenames: Bool { library.hideFilenames }
     let lock: () -> Void
     let add: () -> Void
 
@@ -208,12 +207,7 @@ struct LibraryView: View {
 
     private var search: some View {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let results = samples.filter { id in
-            if term.isEmpty { return true }
-            let keywords = library.media[id]?.kind ?? fixture(id).keywords
-            return keywords.localizedCaseInsensitiveContains(term)
-                || (!hideFilenames && library.displayName(id).localizedCaseInsensitiveContains(term))
-        }
+        let results = library.isUnlocked ? library.catalog.searchResults(for: term) : []
         return VStack(spacing: 0) {
             VaultToolbar {
                 RoundButton(name: "Back", icon: "caret-left", action: back)
@@ -892,6 +886,30 @@ private struct TrashView: View {
                 selection = []
                 if library.trash.isEmpty { close() }
             } catch { failed = library.isUnlocked }
+        }
+    }
+}
+
+extension LibraryCatalog {
+    func searchResults(for term: String) -> [Int] {
+        let items = activeItems
+        guard !term.isEmpty else { return items }
+
+        // Only the type and Live Photo status affect the label. Keep matches local to this query.
+        struct Kind: Hashable {
+            let identifier: String
+            let live: Bool
+        }
+        var matches: [Kind: Bool] = [:]
+        return items.filter { id in
+            guard let file = media?[id] else {
+                let sample = fixture(id)
+                return sample.keywords.localizedCaseInsensitiveContains(term)
+                    || (!hideFilenames && sample.name.localizedCaseInsensitiveContains(term))
+            }
+            let kind = Kind(identifier: file.typeIdentifier, live: file.motionID != nil)
+            if matches[kind] == nil { matches[kind] = file.kind.localizedCaseInsensitiveContains(term) }
+            return matches[kind] == true || (!hideFilenames && file.name.localizedCaseInsensitiveContains(term))
         }
     }
 }
