@@ -30,6 +30,29 @@ enum CameraMode {
     }
 }
 
+// A movie stays allocated until its unlinked input closes. Leave room for
+// an encrypted copy, two maximum-size catalogs and recording finalization.
+struct RecordingBudget {
+    let maximumBytes: Int64
+    let minimumFreeBytes: Int64
+
+    init(available: UInt64?) throws {
+        let margin: UInt64 = 64 << 20
+        guard let available, available > margin else { throw InsufficientImportSpace() }
+        let half = (available - margin) / 2
+        let limit = min(StreamResource.maxLength, half - half / 1024)
+        guard limit >= 8 << 20 else { throw InsufficientImportSpace() }
+        maximumBytes = Int64(limit)
+        minimumFreeBytes = Int64(try ImportSpace.fileBytes(limit) + margin)
+    }
+
+    static func current(at directory: URL) throws -> Self {
+        // Count only immediately free bytes, even if the OS might reclaim more.
+        let bytes = try directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        return try Self(available: bytes.flatMap(UInt64.init(exactly:)))
+    }
+}
+
 enum CameraRecording: Sendable {
     case photo(UIImage)
     case movie(FileHandle, UTType)
@@ -58,7 +81,12 @@ enum CameraRecording: Sendable {
         self = .movie(file, type)
     }
 
-    @concurrent func stage(reservation: ImportReservation? = nil) async throws -> MediaSource {
+    func discard() {
+        if case .movie(let file, _) = self { try? file.close() }
+    }
+
+    @concurrent func stage(reservation: ImportReservation? = nil,
+                           space: ImportSpace = .device) async throws -> MediaSource {
         let suffix = UUID().uuidString.prefix(8)
         switch self {
         case .photo(let image):
@@ -67,11 +95,23 @@ enum CameraRecording: Sendable {
             let metadata = MediaMetadata(name: "Photo-\(suffix).jpg", typeIdentifier: UTType.jpeg.identifier)
             return try MediaStaging(reservation: reservation).copy(.legacy(bytes), metadata: metadata)
         case .movie(let file, let type):
-            defer { try? file.close() }
+            var retry = false
+            defer { if !retry { discard() } }
             try Task.checkCancellation()
             guard let ext = type.preferredFilenameExtension else { throw CameraError.failed }
             let metadata = MediaMetadata(name: "Video-\(suffix).\(ext)", typeIdentifier: type.identifier)
-            return try MediaStaging(reservation: reservation).copy(.file(file), metadata: metadata)
+            do {
+                return try MediaStaging(reservation: reservation, space: space).copy(.file(file), metadata: metadata)
+            } catch {
+                let failure = error as NSError
+                guard error is InsufficientImportSpace ||
+                        (error as? CocoaError)?.code == .fileWriteOutOfSpace ||
+                        (failure.domain == NSPOSIXErrorDomain && failure.code == Int(ENOSPC)) else { throw error }
+                try Task.checkCancellation()
+                try reservation?.check()
+                retry = true
+                throw InsufficientImportSpace()
+            }
         }
     }
 }
@@ -86,6 +126,7 @@ struct CameraCapture: View {
     @State private var microphoneDenied = false
     @State private var review: MoviePlayback?
     @State private var clip: MediaSource?
+    @State private var pendingMovie: CameraRecording?
     @State private var takeID = UUID()
 
     var body: some View {
@@ -94,6 +135,17 @@ struct CameraCapture: View {
                 if mode == .photo {
                     CameraPicker(receive: receive).ignoresSafeArea()
                         .disabled(work != nil)
+                } else if let pendingMovie {
+                    VStack(spacing: 18) {
+                        Text("Video not saved yet").font(.dm(22, .bold))
+                        Text("There isn’t enough space to encrypt this video. Try again here. Locking, leaving Vault or discarding will erase this unsaved recording.")
+                        Button("Retry encryption") {
+                            self.pendingMovie = nil
+                            receive(.success(pendingMovie))
+                        }.buttonStyle(VaultActionStyle())
+                        Button("Discard video", role: .destructive, action: cancel)
+                    }
+                    .multilineTextAlignment(.center).padding()
                 } else if let review, let clip {
                     VStack(spacing: 16) {
                         MoviePlayer(player: review.player, playing: nil)
@@ -124,7 +176,7 @@ struct CameraCapture: View {
                     Spacer()
                     Illustration(name: "camera")
                     Text("Private camera").font(.dm(26, .bold)).accessibilityAddTraits(.isHeader)
-                    Text("Nothing is added to Photos. Review and import before leaving Vault. An interruption can discard an unfinished recording.")
+                    Text("Nothing is added to Photos. Recording can stop early to leave space for encryption. Import before leaving Vault. Locking or an interruption can discard an unsaved video.")
                         .font(.dm(15)).multilineTextAlignment(.center).padding()
                     Button("Take photo") { start(.photo) }.buttonStyle(VaultActionStyle())
                     Button("Record video") { start(.video) }.buttonStyle(VaultActionStyle(light: true)).padding(.top, 12)
@@ -175,7 +227,7 @@ struct CameraCapture: View {
         guard work == nil, !finished, isUnlocked() else { return }
         switch result {
         case .success(nil): cancel()
-        case .failure: complete(.failure(CameraError.failed))
+        case .failure(let error): complete(.failure(error is InsufficientImportSpace ? error : CameraError.failed))
         case .success(let recording?):
             work = Task {
                 defer { work = nil }
@@ -199,13 +251,21 @@ struct CameraCapture: View {
                         complete(.success(source))
                     }
                 } catch {
-                    if !Task.isCancelled { complete(.failure(error is InsufficientImportSpace ? error : CameraError.failed)) }
+                    if error is InsufficientImportSpace, case .movie = recording,
+                       !Task.isCancelled, isUnlocked(), !finished {
+                        pendingMovie = recording
+                    } else {
+                        recording.discard()
+                        if !Task.isCancelled { complete(.failure(error is InsufficientImportSpace ? error : CameraError.failed)) }
+                    }
                 }
             }
         }
     }
 
     private func discardPreview() {
+        pendingMovie?.discard()
+        pendingMovie = nil
         review?.stop()
         review = nil
         clip = nil

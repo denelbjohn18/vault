@@ -67,6 +67,9 @@ private actor RecordingSession {
               let connection = output.connection(with: .video),
               connection.isVideoRotationAngleSupported(angle),
               (output.connection(with: .audio) != nil) == sound else { throw CameraError.failed }
+        let budget = try RecordingBudget.current(at: delegate.url.deletingLastPathComponent())
+        output.maxRecordedFileSize = budget.maximumBytes
+        output.minFreeDiskSpaceLimit = budget.minimumFreeBytes
         connection.videoRotationAngle = angle
         self.delegate = delegate
         output.startRecording(to: delegate.url, recordingDelegate: delegate)

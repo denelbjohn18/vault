@@ -99,6 +99,51 @@ struct CameraCaptureTests {
         #expect(!FileManager.default.fileExists(atPath: delegate.url.path))
     }
 
+    @Test func recordingLimitsLeaveRoomForEncryptedCopy() throws {
+        for available: UInt64? in [nil, 0, 70 << 20] {
+            #expect(throws: InsufficientImportSpace.self) { try RecordingBudget(available: available) }
+        }
+        for bytes: UInt64 in [96 << 20, 10 << 30, 1 << 40] {
+            let budget = try RecordingBudget(available: bytes)
+            let limit = UInt64(budget.maximumBytes)
+            let reserve = UInt64(budget.minimumFreeBytes)
+            #expect(limit <= StreamResource.maxLength)
+            #expect(limit + reserve <= bytes)
+            #expect(try ImportSpace.fileBytes(limit) + (64 << 20) <= reserve)
+        }
+    }
+
+    @Test func movieCanRetryAfterLowSpaceBeforeStaging() async throws {
+        let installation = BackupRestoreTests.Installation()
+        defer { installation.cleanup() }
+        let store = installation.launch()
+        let opened = try await store.create(pattern: [0,1,2,3,4,9,14,19],
+            words: "one two three four five six seven eight nine", catalog: PropertyListEncoder().encode(LibraryCatalog()))
+        let library = try SampleLibrary(store: store, opened: opened)
+        for lock in [false, true] {
+            let folder = try TransferFolder()
+            let url = folder.url.appending(path: "Test.mov")
+            let bytes = Data(repeating: 42, count: 256 << 10)
+            try bytes.write(to: url)
+            let capture = try recording(url)
+            let reservation = try library.reserveImport()
+            await #expect(throws: InsufficientImportSpace.self) {
+                try await capture.stage(reservation: reservation, space: ImportSpace { _ in 128 << 10 })
+            }
+            #expect(!FileManager.default.fileExists(atPath: url.path))
+            if lock {
+                store.lock()
+                await #expect(throws: StoreError.locked) { try await capture.stage(reservation: reservation) }
+                if case .movie(let file, _) = capture {
+                    #expect(throws: (any Error).self) { try file.seek(toOffset: 0) }
+                }
+            } else {
+                let source = try await capture.stage(reservation: library.reserveImport())
+                #expect(try source.read(offset: 0, count: bytes.count) == bytes)
+            }
+        }
+    }
+
     private func recording(_ url: URL) throws -> CameraRecording {
         try CameraRecording(movie: url)
     }
