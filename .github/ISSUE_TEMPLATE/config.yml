@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private security or privacy report
+    url: https://github.com/denelbjohn18/vault/blob/main/SECURITY.md
+    about: Use the private email route. Do not post sensitive details in an issue.

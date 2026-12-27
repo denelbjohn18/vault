@@ -50,4 +50,12 @@ Evaluate obligations for current public repository and support activity as well 
 - [Rome I, Article 6](https://eur-lex.europa.eu/eli/reg/2008/593/2008-07-24/eng): a choice of law cannot remove applicable mandatory consumer protections.
 - [ImprovMX privacy policy](https://improvmx.com/transparency/privacy-policy/) and [Google privacy policy](https://policies.google.com/privacy): provider handling and processing outside the user's country. Their policies do not by themselves establish the publisher's transfer compliance.
 
-No files were published, no mailbox settings were changed and no application code was changed as part of this drafting pass.
+## Documentation and hosting handoff
+
+The open-source preparation now includes project attribution, an explicit license-scope map, reserved branding, private security reporting, contributor guidance, issue and pull-request templates, and an Unreleased changelog. No production version or tag is declared. The Apache license text remains unmodified.
+
+Public policy copies are prepared for **https://denelbjohn.in/privacy** and **https://denelbjohn.in/terms** on the existing portfolio website. See [web publication](web-publication.md) for the exact source and deployment procedure. Publishing a page is not first app distribution, a production-readiness claim or legal approval. Both documents retain their future effective date and development-draft status until the first-sharing facts and review are complete.
+
+Before distribution, review acceptance and Apple’s Standard EULA for App Store downloads. Review the proposed grievance response period, nomination route and incident notification language in [the earlier policy drafts](https://github.com/denelbjohn18/vault/tree/bfc37f38a8c291c4d4b72eaf7a974014722a3d40/docs/legal) against the current in-app text.
+
+The [support procedure](support-process.md) is ready for a synthetic rehearsal, not marked as tested. The website must disclose hosting separately from the offline app. No mailbox configuration is changed by this documentation work.

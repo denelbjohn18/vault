@@ -2,6 +2,10 @@
 
 Vault’s original software code is available under the [Apache License 2.0](LICENSE). The rights holders reserve the Vault name as a brand, the wordmark, logo, app icon, mascots and their artwork. They are outside the Apache grant for the code.
 
+## Publisher and permission requests
+
+**Denel B John** is the publisher of the official Vault app and the contact for use of its branding: **vault@denelbjohn.in**. Rights in original Vault branding are reserved by Denel B John to the extent those rights are held. Third-party works retain their own ownership and licenses. This notice does not establish that the name is available or registered in every country.
+
 ## Building your own app
 
 You may use the code in a free or paid product under the license. For your own release, choose a distinct name and replace the Vault branding with your own. Check these locations first.

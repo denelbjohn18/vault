@@ -45,7 +45,7 @@ A test succeeds only after reopening on a fresh installation and checking the ca
 
 Start only after a separate budget and account decision. Keep all Version 1 functionality available offline.
 
-1. **iCloud backups** (M3, V038–V045). Review the parked CloudKit prototype on the local `prototype/v2-cloudkit` branch. Provision an eligible team and container only with approval. Verify private storage, opt-in enrollment, version history, transfer interruption, account changes, quota, retention and restore on replacement hardware. Never treat an old preview preference as consent.
+1. **iCloud backups** (M3, V038–V045). Review the [Version 2 proposal](cloud.md). The maintainer keeps the CloudKit prototype in a separate local archive. Provision an eligible team and container only with approval. Verify private storage, opt-in enrollment, version history, transfer interruption, account changes, quota, retention and restore on replacement hardware. Never treat an old preview preference as consent.
 2. **Device sync and nearby transfer** (M4). Validate approval, offline conflict handling, revocation and recovery on separate devices before enabling any automatic transfer.
 3. **Family sharing** (M5). Test participant-only encrypted copies with distinct accounts and permissions. Assess links and contribution inboxes separately.
 4. **Connected release review** (M7). Recheck signing, privacy disclosures, encryption compliance and update safety for connected features. The offline build can ship separately after its own release checks.
