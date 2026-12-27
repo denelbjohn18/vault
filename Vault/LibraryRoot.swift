@@ -38,6 +38,11 @@ struct LibraryRoot: View {
         }
         .background(Color.appCanvas.ignoresSafeArea())
         .disabled(library.saving)
+        .onChange(of: library.needsBackup, initial: true) { _, missing in
+            if missing && library.isUnlocked {
+                session.notice = "Your vault opened, but its extra catalog copy is unavailable. Save a backup, check free space and reopen the vault to retry."
+            }
+        }
         .onChange(of: library.writeFailed) { _, failed in
             if failed {
                 session.lock()

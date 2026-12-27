@@ -414,6 +414,21 @@ final class VaultSession {
         route = .recover
     }
 
+    func rescue(_ input: String) {
+        guard case .recover = route, !changingPattern, canAttempt(input) else { return }
+        run {
+            do {
+                let opened = try await self.store.rescue(words: input)
+                try self.present(opened)
+                self.delay.reset()
+            } catch StoreError.noMatch {
+                try Task.checkCancellation()
+                self.delay.failed()
+                self.notice = "No verified local copy opened. Check your words or choose a saved backup."
+            }
+        }
+    }
+
     func recover(_ input: String) {
         guard case .recover = route, canAttempt(input) else { return }
         run {
@@ -506,7 +521,7 @@ final class VaultSession {
                 case StoreError.missingSalt:
                     notice = "Device access is missing. Choose Recover and use your nine words."
                 case StoreError.corrupt, is DecodingError:
-                    notice = "Local data could not be verified. Keep the existing files intact."
+                    notice = "Local data could not be verified. Keep the existing files intact. Try Recover → Rescue files with your nine words."
                 default:
                     notice = "Vault couldn’t complete this step. Unlock the device, check free space and try again."
                 }

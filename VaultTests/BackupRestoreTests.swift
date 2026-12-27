@@ -564,7 +564,9 @@ struct BackupRestoreTests {
         let targetSalt = try InstallationSalt(service: target.service).read(allowEnrollment: false)
         #expect(sourceSalt != targetSalt)
         let installed = try target.files()
-        #expect(installed.count == 3)
+        #expect(installed.count == 5) // Slot, independent copy, receipt and two originals.
+        #expect(installed.keys.filter { $0.hasSuffix(".mirror") }.count == 1)
+        #expect(installed.keys.filter { $0.hasSuffix(".receipt") }.count == 1)
         #expect(Set(initial.keys).isDisjoint(with: installed.keys))
         #expect(Set(initial.values).isDisjoint(with: installed.values))
         store.lock()

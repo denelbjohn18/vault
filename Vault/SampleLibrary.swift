@@ -87,11 +87,13 @@ struct LibraryCatalog: Codable, Equatable {
 final class SampleLibrary {
     private let store: OfflineStore
     private let handle: VaultHandle
+    let isRescue: Bool
     private var thumbnails: NSCache<NSUUID, CGImage>? { store.thumbnails(for: handle)?.images }
     private(set) var catalog: LibraryCatalog
     private(set) var lengths: [Int: UInt64]
     private(set) var unavailable: Set<Int> = []
     private(set) var saving = false
+    private(set) var needsBackup: Bool
     private(set) var writeFailed = false
 
     var samples: [Int] { catalog.activeItems }
@@ -110,6 +112,8 @@ final class SampleLibrary {
     init(store: OfflineStore, opened: OpenedVault) throws {
         self.store = store
         handle = opened.handle
+        isRescue = opened.isRescue
+        needsBackup = store.needsBackup(opened.handle)
         catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: opened.catalog)
         lengths = opened.lengths
         try catalog.validate(resourceIDs: Set(lengths.keys))
@@ -322,6 +326,7 @@ final class SampleLibrary {
         guard isUnlocked else { throw StoreError.locked }
         for revision in revisions { thumbnails?.removeObject(forKey: revision as NSUUID) }
         catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: saved.catalog)
+        needsBackup = store.needsBackup(handle)
         lengths = saved.lengths
         unavailable.formIntersection(lengths.keys)
     }
@@ -348,6 +353,7 @@ final class SampleLibrary {
         let bytes = try PropertyListEncoder().encode(next)
         let saved = try await store.save(handle: handle, catalog: bytes, adding: adding, staged: staged)
         guard store.isCurrent(handle) else { throw StoreError.locked }
+        needsBackup = store.needsBackup(handle)
         lengths = saved
         catalog = next
         if !staged.isEmpty || !adding.isEmpty {

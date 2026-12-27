@@ -245,6 +245,15 @@ struct RecoverView: View {
             Spacer(minLength: 24)
             submitButton
             if !confirming {
+                Button("Rescue files") {
+                    editing = false
+                    session.rescue(phrase)
+                    phrase = ""
+                }
+                .buttonStyle(VaultTextActionStyle()).accessibilityIdentifier("recover.rescue")
+                .disabled(!RecoveryWords.validLength(phrase))
+                Text("Open a verified local copy read-only if the vault is damaged.")
+                    .font(.dm(13)).foregroundStyle(Color.secondaryInk)
                 Button("Restore a backup", action: session.showRestore)
                     .buttonStyle(VaultTextActionStyle()).accessibilityIdentifier("recover.restore")
             }

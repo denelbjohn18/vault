@@ -15,6 +15,7 @@ struct OpenedVault: Sendable {
     let handle: VaultHandle
     let catalog: Data
     let lengths: [Int: UInt64]
+    let isRescue: Bool
 }
 
 private struct Snapshot: Codable, Equatable {
@@ -55,8 +56,8 @@ private struct Snapshot: Codable, Equatable {
         return try Self.magic + PropertyListEncoder().encode(self)
     }
 
-    func opened(_ handle: VaultHandle) -> OpenedVault {
-        OpenedVault(handle: handle, catalog: catalog, lengths: objects.mapValues(\.length))
+    func opened(_ handle: VaultHandle, rescue: Bool = false) -> OpenedVault {
+        OpenedVault(handle: handle, catalog: catalog, lengths: objects.mapValues(\.length), isRescue: rescue)
     }
 }
 
@@ -76,6 +77,7 @@ private struct Slot {
 
     private var prefix: Data { Data([1]) + Data(id.uuidString.utf8) + recoverySalt }
     private var header: Data { prefix + pattern + recovery }
+    var encodedBytes: Data { header + body + digest }
     private var patternContext: Data { Data("pattern".utf8) + prefix }
     private var recoveryContext: Data { Data("recovery".utf8) + prefix }
     private func catalogContext(length: Int) -> Data {
@@ -148,6 +150,7 @@ actor OfflineStore {
         let master: SymmetricKey
         let digest: Data
         let objects: [Int: StreamResource]
+        var rescue = false
     }
 
     private struct State {
@@ -155,6 +158,7 @@ actor OfflineStore {
         // Replacing the handle on lock or a new unlock drops the cache, even if an old view survives.
         let thumbnails = ThumbnailCache()
         var session: Session?
+        var mirrorUnavailable = false
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -178,7 +182,15 @@ actor OfflineStore {
     }
 
     nonisolated var currentVaultID: UUID? {
-        state.withLock { $0.session?.id }
+        state.withLock { $0.session?.rescue == false ? $0.session?.id : nil }
+    }
+
+    nonisolated func needsBackup(_ handle: VaultHandle) -> Bool {
+        state.withLock { $0.handle == handle && $0.mirrorUnavailable }
+    }
+
+    private func noteMissingMirror(_ handle: VaultHandle, _ missing: Bool) {
+        state.withLock { if $0.handle == handle { $0.mirrorUnavailable = missing } }
     }
 
     nonisolated func isCurrent(_ handle: VaultHandle) -> Bool {
@@ -211,7 +223,64 @@ actor OfflineStore {
     }
 
     private func load(_ id: UUID) throws -> Slot {
-        try Slot(at: files.slot(id), id: id)
+        let slot = try Slot(at: files.slot(id), id: id)
+        if let generation = try files.currentDigest(id), generation != slot.digest,
+           let copy = try? Slot(at: files.mirror(id), id: id), copy.digest == generation {
+            // Two internally consistent generations disagree. Never roll back automatically.
+            throw StoreError.corrupt
+        }
+        return slot
+    }
+
+    private func verifiedMirror(_ id: UUID) throws -> Slot {
+        let slot = try Slot(at: files.mirror(id), id: id)
+        guard try files.currentDigest(id) == slot.digest else { throw StoreError.corrupt }
+        return slot
+    }
+
+    private func ensureMirror(_ slot: Slot, handle: VaultHandle) throws {
+        if let copy = try? verifiedMirror(slot.id), copy.digest == slot.digest { return }
+        try check(handle)
+        let pair = try files.prepareMirror(slot.encodedBytes)
+        defer { pair.discard() }
+        try check(handle)
+        try files.installMirror(pair, for: slot.id)
+    }
+
+    // Explicit recovery only. Never activate the spare for a pattern, publish it
+    // over a damaged catalog or reconcile originals against it.
+    nonisolated(nonsending) func rescue(words: String) async throws -> OpenedVault {
+        try await rescue(words: words, handle: begin())
+    }
+
+    private func rescue(words: String, handle: VaultHandle) throws -> OpenedVault {
+        try perform {
+            var match: Match?
+            for id in try files.rescueIDs() {
+                try check(handle)
+                guard let slot = try? verifiedMirror(id) else { continue }
+                if let primary = try? Slot(at: files.slot(id), id: id), primary.digest != slot.digest {
+                    continue
+                }
+                let key = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
+                if let keys = try slot.unwrap(key, byWords: true) {
+                    guard match == nil else { throw StoreError.corrupt }
+                    match = Match(slot: slot, keys: keys, derived: key)
+                }
+            }
+            try check(handle)
+            guard let match else { throw StoreError.noMatch }
+            let snapshot = try match.slot.snapshot(using: match.master)
+            guard snapshot.legacy == nil else { throw StoreError.corrupt }
+            try activate(match.slot, match.master, snapshot, handle, rescue: true) {}
+            return snapshot.opened(handle, rescue: true)
+        }
+    }
+
+    private func catalogForReading(_ session: Session) throws -> Slot {
+        let slot = try session.rescue ? verifiedMirror(session.id) : load(session.id)
+        guard slot.digest == session.digest else { throw StoreError.locked }
+        return slot
     }
 
     private enum Credential {
@@ -371,6 +440,9 @@ actor OfflineStore {
             if migrating {
                 try commit(found.slot, snapshot, found.master, handle) { _ in }
             } else {
+                // Older installations have no mirror. A lack of space must not block access.
+                do { try ensureMirror(found.slot, handle: handle) }
+                catch { noteMissingMirror(handle, true) }
                 try activate(found.slot, found.master, snapshot, handle) {}
             }
             return snapshot.opened(handle)
@@ -397,8 +469,7 @@ actor OfflineStore {
     func encryptedBackup(handle: VaultHandle, id: UUID, words: String) throws -> BackupFile {
         try perform {
             let session = try current(handle)
-            let slot = try load(session.id)
-            guard slot.digest == session.digest else { throw StoreError.corrupt }
+            let slot = try catalogForReading(session)
             let phraseKey = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
             guard let keys = try slot.unwrap(phraseKey, byWords: true),
                   SymmetricKey(data: keys.prefix(32)) == session.master else { throw BackupError.wrongWords }
@@ -450,17 +521,17 @@ actor OfflineStore {
     }
 
     func canSaveThumbnails(handle: VaultHandle) -> Bool {
-        isCurrent(handle) && previews.canWrite
+        isCurrent(handle) && currentVaultID != nil && previews.canWrite
     }
 
     func savedThumbnail(handle: VaultHandle, id: Int, revision: UUID) -> Data? {
-        guard let session = try? current(handle), let object = session.objects[id],
+        guard let session = try? current(handle), !session.rescue, let object = session.objects[id],
               object.revision == revision else { return nil }
         return try? previews.read(session.id, id: id, object: object)
     }
 
     func saveThumbnail(_ bytes: Data, handle: VaultHandle, id: Int, revision: UUID) {
-        guard let session = try? current(handle), let object = session.objects[id],
+        guard let session = try? current(handle), !session.rescue, let object = session.objects[id],
               object.revision == revision else { return }
         // Serialize with purge. A late worker must never recreate a deleted revision.
         try? files.exclusive {
@@ -473,7 +544,7 @@ actor OfflineStore {
     func read(handle: VaultHandle, id: Int, range: Range<UInt64>) throws -> Data {
         try perform {
             let session = try current(handle)
-            guard try load(session.id).digest == session.digest else { throw StoreError.locked }
+            _ = try catalogForReading(session)
             guard let object = session.objects[id] else { throw StoreError.corrupt }
             return try object.read(from: files.object(session.id, object.revision), vault: session.id,
                                    id: id, range: range) { try check(handle) }
@@ -484,7 +555,7 @@ actor OfflineStore {
     func checkOriginals(handle: VaultHandle) throws -> Set<Int> {
         try perform {
             let session = try current(handle)
-            guard try load(session.id).digest == session.digest else { throw StoreError.locked }
+            _ = try catalogForReading(session)
             var damaged = Set<Int>()
             for (id, object) in session.objects {
                 try check(handle)
@@ -507,6 +578,7 @@ actor OfflineStore {
                 }
             }
             try check(handle)
+            if session.rescue { return damaged }
             for id in damaged {
                 if let object = session.objects[id] { previews.remove(session.id, object.revision) }
             }
@@ -518,6 +590,7 @@ actor OfflineStore {
                beforePublish: @Sendable () throws -> Void = {}) throws -> OpenedVault {
         try perform {
             let session = try current(handle)
+            guard !session.rescue else { throw StoreError.locked }
             let slot = try load(session.id)
             guard slot.digest == session.digest else { throw StoreError.locked }
             let previous = try slot.snapshot(using: session.master)
@@ -547,6 +620,7 @@ actor OfflineStore {
               progress: @Sendable (WriteStep) throws -> Void = { _ in }) throws -> [Int: UInt64] {
         try perform {
             let session = try current(handle)
+            guard !session.rescue else { throw StoreError.locked }
             let slot = try load(session.id)
             guard slot.digest == session.digest else { throw StoreError.corrupt }
             guard catalog.count <= LibraryCatalog.catalogLimit,
@@ -604,28 +678,42 @@ actor OfflineStore {
         let bytes = try slot.encode(snapshot, using: master)
         try check(handle)
         let temp = try files.newStage(bytes)
+        // Do not leave old file keys in a canceled update when a purge follows
+        // without another unlock. Interrupted restores use the restore journal.
+        defer { if !creating { _ = unlink(temp.path) } }
         let staged = try Slot(at: temp, id: slot.id)
         guard staged.digest == bytes.suffix(32), try staged.snapshot(using: master) == snapshot else {
             throw StoreError.corrupt
         }
         try verify(staged)
+        try check(handle)
+        let pair = try files.prepareMirror(bytes)
+        defer { pair.discard() }
         let target = files.slot(slot.id)
         try activate(staged, master, snapshot, handle) {
+            // Retire the old keys before publication, including on purge and pattern changes.
+            // A crash in the gap leaves one authoritative, authenticated primary.
+            if !creating { try files.retireMirror(slot.id) }
             let result = creating ? renamex_np(temp.path, target.path, UInt32(RENAME_EXCL))
                                   : rename(temp.path, target.path)
             guard result == 0 else { throw StoreError.unavailable }
         }
+        // A failed companion rename cannot unpublish or roll back the primary.
+        do {
+            try files.installMirror(pair, for: slot.id)
+            noteMissingMirror(handle, false)
+        } catch { noteMissingMirror(handle, true) }
         // Publication succeeded. If cleanup is interrupted the next authenticated open retries it.
         try? files.reconcile(slot.id, references: snapshot.revisions)
     }
 
     // The last generation check and same-directory rename linearize with synchronous lock().
-    private func activate(_ slot: Slot, _ master: SymmetricKey, _ snapshot: Snapshot, _ handle: VaultHandle,
+    private func activate(_ slot: Slot, _ master: SymmetricKey, _ snapshot: Snapshot, _ handle: VaultHandle, rescue: Bool = false,
                           publish: @Sendable () throws -> Void) throws {
         try state.withLock {
             guard !Task.isCancelled, $0.handle == handle else { throw StoreError.locked }
             try publish()
-            $0.session = Session(id: slot.id, master: master, digest: slot.digest, objects: snapshot.objects)
+            $0.session = Session(id: slot.id, master: master, digest: slot.digest, objects: snapshot.objects, rescue: rescue)
         }
     }
 }

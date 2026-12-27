@@ -92,7 +92,8 @@ final class ExportSession {
     }
 
     func review(_ selection: [Int], originals: [Int: Data], in library: SampleLibrary) {
-        guard library.isUnlocked, Set(selection).isSubset(of: Set(library.samples)) else {
+        let eligible = library.isRescue ? library.catalog.samples : library.samples
+        guard library.isUnlocked, Set(selection).isSubset(of: Set(eligible)) else {
             clear()
             outcome = .unavailable
             return

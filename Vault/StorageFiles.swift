@@ -5,6 +5,15 @@ struct StorageFiles {
     let root: URL
 
     func slot(_ vault: UUID) -> URL { root.appending(path: vault.uuidString) }
+    func mirror(_ vault: UUID) -> URL { slot(vault).appendingPathExtension("mirror") }
+    func receipt(_ vault: UUID) -> URL { slot(vault).appendingPathExtension("receipt") }
+
+    // Rescue never runs staging cleanup, enrolls keys or changes a published file.
+    func rescueIDs() throws -> Set<UUID> {
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        return Set(names.compactMap { Self.uuid($0, suffix: ".mirror") })
+    }
+
     private func directory(_ vault: UUID) -> URL { root.appending(path: vault.uuidString + ".objects") }
     func object(_ vault: UUID, _ revision: UUID) -> URL {
         directory(vault).appending(path: revision.uuidString)
@@ -44,7 +53,12 @@ struct StorageFiles {
         var vaults: [UUID] = []
         var objectFolders = Set<UUID>()
         var restores = Set<UUID>()
+        var copies = Set<UUID>()
         for name in try FileManager.default.contentsOfDirectory(atPath: root.path) {
+            if let id = Self.uuid(name, suffix: ".mirror") ?? Self.uuid(name, suffix: ".receipt") {
+                copies.insert(id)
+                continue
+            }
             if let id = Self.uuid(name, suffix: ".restoring") {
                 restores.insert(id)
                 continue
@@ -61,7 +75,12 @@ struct StorageFiles {
             guard let id = Self.uuid(name, suffix: "") else { throw StoreError.corrupt }
             vaults.append(id)
         }
+        // A companion with no primary is evidence of damage, never a fresh installation.
+        if (!allowDamagedSiblings || vaults.isEmpty) && !copies.isSubset(of: vaults) {
+            throw StoreError.corrupt
+        }
         for id in restores {
+            if copies.contains(id) && !vaults.contains(id) { continue }
             if !vaults.contains(id), objectFolders.contains(id) {
                 // The slot never published. Remove only pending objects from this new restore.
                 do {
@@ -91,6 +110,58 @@ struct StorageFiles {
     private func removeFile(_ url: URL) throws {
         // Never recurse into a directory or follow a link during cleanup.
         guard unlink(url.path) == 0 || errno == ENOENT else { throw StoreError.unavailable }
+    }
+
+    struct PreparedMirror: Sendable {
+        let copy: URL
+        let receipt: URL
+
+        func discard() {
+            _ = unlink(copy.path)
+            _ = unlink(receipt.path)
+        }
+    }
+
+    // Separate writes (not links or clones). Check the copy against the already
+    // authenticated bytes. A receipt distinguishes a current copy from an old one.
+    func prepareMirror(_ bytes: Data) throws -> PreparedMirror {
+        let copy = try newStage(bytes)
+        do {
+            let stamp = Data(bytes.suffix(32))
+            let receipt = try newStage(stamp)
+            let pair = PreparedMirror(copy: copy, receipt: receipt)
+            guard try Data(contentsOf: copy) == bytes, try Data(contentsOf: receipt) == stamp else {
+                pair.discard()
+                throw StoreError.corrupt
+            }
+            return pair
+        } catch {
+            _ = unlink(copy.path)
+            throw error
+        }
+    }
+
+    func currentDigest(_ id: UUID) throws -> Data? {
+        let path = receipt(id)
+        let fd = open(path.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        if fd < 0 && errno == ENOENT { return nil }
+        guard fd >= 0 else { throw StoreError.unavailable }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        guard let value = try file.read(upToCount: 33), value.count == 32 else { return nil }
+        return value
+    }
+
+    func retireMirror(_ id: UUID) throws {
+        try removeFile(mirror(id))
+        try removeFile(receipt(id))
+    }
+
+    // Only a committed primary can acquire a receipt. If interrupted, the next
+    // authenticated unlock can recreate the pair from that primary.
+    func installMirror(_ pair: PreparedMirror, for id: UUID) throws {
+        guard rename(pair.copy.path, mirror(id).path) == 0,
+              rename(pair.receipt.path, receipt(id).path) == 0 else { throw StoreError.unavailable }
     }
 
     func beginRestore(_ id: UUID) throws {

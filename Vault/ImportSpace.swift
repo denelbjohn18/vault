@@ -27,6 +27,6 @@ struct ImportSpace: Sendable {
 
     // Allow for the replacement slot's envelope and the resource descriptors in its plist.
     static func slotBytes(catalogSize: Int, resources: Int) -> UInt64 {
-        UInt64(catalogSize) + 64 * 1024 + UInt64(resources) * 256
+        2 * (UInt64(catalogSize) + UInt64(resources) * 256) + 64 * 1024
     }
 }

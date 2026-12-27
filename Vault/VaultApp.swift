@@ -166,7 +166,11 @@ private struct VaultRoot: View {
         case .storage:
             StorageView(session: session)
         case .library(let library, let isNew):
-            LibraryRoot(library: library, session: session, firstVisit: isNew)
+            if library.isRescue {
+                RescueView(library: library, session: session)
+            } else {
+                LibraryRoot(library: library, session: session, firstVisit: isNew)
+            }
         case .unlock:
             PatternView(mode: .unlock, hideTrail: session.hideTrail, back: { session.welcome(fromUnlock: true) },
                         submit: session.unlock, recover: session.showRecovery, create: session.begin,
