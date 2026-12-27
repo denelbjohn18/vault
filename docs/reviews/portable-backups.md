@@ -9,7 +9,7 @@ This previews [V072 and the local verification step of V043](../backlog.md). The
 ## Try a restore
 
 1. Create a practice vault. Record its nine words, import two samples, mark a favorite and create a folder.
-2. Open **Settings → Backup & restore**. Enter the current vault’s nine words. Choose **Save encrypted file** and select **On My iPhone**, **On My iPad** or an external drive. Files providers can sync selected folders independently. Use a distinct filename for each version.
+2. Open **Settings → Backup & restore → Save a backup**. Enter the current vault’s nine words. Choose **Save encrypted file** and select **On My iPhone**, **On My iPad** or an external drive. Files providers can sync selected folders independently. Use a distinct filename for each version.
 3. Keep the `.vaultbackup` file. Files accepting a save does not establish that a destination will remain readable. Copy the file off the device and test it before relying on it. **Share → Export to Files** separately saves unencrypted PNGs.
 4. On a fresh test installation choose **Restore a backup** on Welcome. If another vault exists, use **Recover → Restore a backup** on the lock screen. Starting a restore locks any open vault.
 5. Tap **Choose backup in Files**. If Recents is empty, open Browse and navigate to the file. Enter the nine words used at backup time. Tap **Verify backup**, draw a new pattern twice, then check the folder, order and favorite. Lock, relaunch and unlock with the new pattern.

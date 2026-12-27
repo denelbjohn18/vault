@@ -10,6 +10,7 @@
 		BA2BA974230F490A96E71021 /* terms.md in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71020 /* terms.md */; };
 		BA2BA974230F490A96E71031 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71030 /* LICENSE */; };
 		BA2BA974230F490A96E71041 /* BRANDING.md in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71040 /* BRANDING.md */; };
+		BA2BA974230F490A96E71051 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = BA2BA974230F490A96E71050 /* NOTICE */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -34,6 +35,7 @@
 		BA2BA974230F490A96E71020 /* terms.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = docs/legal/terms.md; sourceTree = SOURCE_ROOT; };
 		BA2BA974230F490A96E71030 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = SOURCE_ROOT; };
 		BA2BA974230F490A96E71040 /* BRANDING.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = BRANDING.md; sourceTree = SOURCE_ROOT; };
+		BA2BA974230F490A96E71050 /* NOTICE */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE; sourceTree = SOURCE_ROOT; };
 		9AC3B5AD93CBC0305C62F78F /* Info.plist */ = {
 			isa = PBXFileReference;
 			lastKnownFileType = text.plist.xml;
@@ -114,6 +116,7 @@
 				BA2BA974230F490A96E71020 /* terms.md */,
 				BA2BA974230F490A96E71030 /* LICENSE */,
 				BA2BA974230F490A96E71040 /* BRANDING.md */,
+				BA2BA974230F490A96E71050 /* NOTICE */,
 				4EDC8BFAFC6BD936B849F38C /* Products */,
 			);
 			sourceTree = "<group>";
@@ -223,6 +226,7 @@
 				BA2BA974230F490A96E71021 /* terms.md in Resources */,
 				BA2BA974230F490A96E71031 /* LICENSE in Resources */,
 				BA2BA974230F490A96E71041 /* BRANDING.md in Resources */,
+				BA2BA974230F490A96E71051 /* NOTICE in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

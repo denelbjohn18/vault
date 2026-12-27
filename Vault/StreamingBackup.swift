@@ -8,6 +8,38 @@ enum StreamingBackup {
     private static let itemLimit = LibraryCatalog.resourceLimit
     private static let catalogLimit = LibraryCatalog.catalogLimit
 
+    // Size the same catalog and resources we export, without reading any originals.
+    struct Plan: Sendable {
+        let catalog: Data
+        let lengths: [Int: UInt64]
+
+        init(catalog: LibraryCatalog, lengths: [Int: UInt64]) throws {
+            var catalog = catalog
+            var lengths = lengths
+            catalog.backupPreview = false
+            if let trash = catalog.trash, !trash.isEmpty {
+                for id in try catalog.purge(trash) { lengths[id] = nil }
+            }
+            self.catalog = try PropertyListEncoder().encode(catalog)
+            self.lengths = lengths
+        }
+
+        var byteCount: UInt64 {
+            // Prefix, salt, sealed envelope, then a sealed manifest with one pair per resource.
+            let ticket = 40 + 32 + 40 + overhead
+            let manifest = 8 + 16 * lengths.count + catalog.count + overhead
+            return lengths.values.reduce(UInt64(ticket + manifest)) { $0 + storedLength($1) }
+        }
+    }
+
+    @concurrent static func estimatedSize(catalog: LibraryCatalog, lengths: [Int: UInt64]) async throws -> UInt64 {
+        try Plan(catalog: catalog, lengths: lengths).byteCount
+    }
+
+    private static func storedLength(_ length: UInt64) -> UInt64 {
+        length + ((length + chunkSize - 1) / chunkSize) * UInt64(overhead)
+    }
+
     private static func prefix(_ id: UUID) -> Data {
         Data(id.uuidString.utf8) + Data([0x56, 0x42, 0x4b, 2])
     }
@@ -148,7 +180,7 @@ enum StreamingBackup {
             lengths[item] = length
             offsets[item] = end
             // 20,000 resources at up to 256 GiB plus chunk overhead stay below 2^53 bytes.
-            end += length + ((length + chunkSize - 1) / chunkSize) * UInt64(overhead)
+            end += storedLength(length)
         }
         guard manifest.count <= catalogLimit, try input.seekToEnd() == end else { throw BackupError.damaged }
         try check()

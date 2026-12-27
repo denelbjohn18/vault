@@ -206,6 +206,31 @@ struct RecoverView: View {
     @FocusState private var editing: Bool
 
     var body: some View {
+        if session.changingPattern {
+            VStack(spacing: 0) {
+                VaultToolbar {
+                    RoundButton(name: "Back to lock screen", icon: "caret-left", action: back)
+                    Spacer()
+                }
+                .zIndex(1)
+                VaultPage {
+                    PageTitle(text: "change pattern.")
+                    Illustration(name: "recovery-words", height: 150).padding(.vertical, 28)
+                    RecoveryWordEntry(words: $phrase, editing: $editing, identifier: "words.entry")
+                    Text("Your files and recovery words stay the same.")
+                        .font(.dm(14)).foregroundStyle(Color.secondaryInk).padding(.top, 16)
+                    Spacer(minLength: 32)
+                    submitButton
+                }
+                .multilineTextAlignment(.center)
+            }
+            .onDisappear { phrase = "" }
+        } else {
+            recoveryPage
+        }
+    }
+
+    private var recoveryPage: some View {
         VaultPage(canvas: .setupCanvas) {
             RoundButton(name: "Back", icon: "caret-left", action: back)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -213,25 +238,12 @@ struct RecoverView: View {
             Illustration(name: "recovery-words")
             Text("Enter all nine words in order.")
                 .foregroundStyle(Color.secondaryInk).padding(.bottom, 14)
-            SecureField("Nine recovery words", text: $phrase)
-                .accessibilityIdentifier("words.entry")
-                .font(.dm(16)).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .multilineTextAlignment(.leading).padding(15)
-                .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                .focused($editing)
-                .submitLabel(.done)
-                .onSubmit { editing = false }
-            Text("\(phrase.split(whereSeparator: \.isWhitespace).count) of 9 words")
-                .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(.top, 10)
+            RecoveryWordEntry(words: $phrase, editing: $editing, identifier: "words.entry", labeled: false)
             Text(confirming ? "Check your saved copy before creating the vault." :
                     "Only a vault still on this device can be opened. Choosing a new pattern keeps its files.")
                 .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(14)
             Spacer(minLength: 24)
-            Button(confirming ? "Confirm words" : "Set a new pattern", action: submit)
-                .buttonStyle(VaultActionStyle())
-                .accessibilityIdentifier("words.submit")
-                .disabled(!RecoveryWords.validLength(phrase))
+            submitButton
             if !confirming {
                 Button("Restore a backup", action: session.showRestore)
                     .buttonStyle(VaultTextActionStyle()).accessibilityIdentifier("recover.restore")
@@ -240,6 +252,13 @@ struct RecoverView: View {
                 .buttonStyle(VaultTextActionStyle())
         }
         .multilineTextAlignment(.center)
+    }
+
+    private var submitButton: some View {
+        Button(confirming ? "Confirm words" : "Set a new pattern", action: submit)
+            .buttonStyle(VaultActionStyle())
+            .accessibilityIdentifier("words.submit")
+            .disabled(!RecoveryWords.validLength(phrase))
     }
 
     private func back() {
@@ -251,5 +270,41 @@ struct RecoverView: View {
         editing = false
         if confirming { session.verify(phrase) } else { session.recover(phrase) }
         phrase = ""
+    }
+}
+
+struct RecoveryWordEntry: View {
+    @Binding var words: String
+    let editing: FocusState<Bool>.Binding
+    let identifier: String
+    var labeled = true
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if labeled {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Recovery words").font(.dm(16, .semibold))
+                    Spacer()
+                    wordCount
+                }
+                .padding(.horizontal, 4)
+            }
+            SecureField(labeled ? "Enter all nine words in order" : "Nine recovery words", text: $words)
+                .accessibilityIdentifier(identifier)
+                .font(.dm(16)).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .multilineTextAlignment(.leading).padding(15)
+                .frame(maxWidth: .infinity, minHeight: 62, alignment: .leading)
+                .background(.white, in: RoundedRectangle(cornerRadius: 16))
+                .focused(editing)
+                .submitLabel(.done)
+                .onSubmit { editing.wrappedValue = false }
+            if !labeled { wordCount }
+        }
+    }
+
+    private var wordCount: some View {
+        Text("\(words.split(whereSeparator: \.isWhitespace).count) of 9 words")
+            .font(.dm(13)).monospacedDigit().foregroundStyle(Color.secondaryInk)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

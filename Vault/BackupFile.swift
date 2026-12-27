@@ -21,15 +21,22 @@ enum BackupError: Error, Equatable {
 
 // A stable, protected local file keeps Files transfers and restore bounded in memory.
 struct BackupFile: Transferable, Sendable {
+    struct Source: Sendable {
+        let name: String
+        let byteCount: Int
+    }
+
     let id: UUID
     let isLegacy: Bool
+    let source: Source?
     private let folder: TransferFolder
 
     var url: URL { folder.url.appending(path: "Vault-\(id.uuidString.prefix(8)).vaultbackup") }
 
-    init(id: UUID, isLegacy: Bool = false) throws {
+    init(id: UUID, isLegacy: Bool = false, source: Source? = nil) throws {
         self.id = id
         self.isLegacy = isLegacy
+        self.source = source
         folder = try TransferFolder()
     }
 
@@ -56,13 +63,13 @@ struct BackupFile: Transferable, Sendable {
         var error: NSError?
         var result: Result<Self, Error>?
         coordinator.coordinate(readingItemAt: url, options: [], error: &error) { local in
-            result = Result { try stage(local) }
+            result = Result { try stage(local, name: url.lastPathComponent) }
         }
         guard let result, error == nil else { throw BackupError.unavailable }
         return try result.get()
     }
 
-    private static func stage(_ local: URL) throws -> Self {
+    private static func stage(_ local: URL, name sourceName: String) throws -> Self {
         try Task.checkCancellation()
         let values = try local.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true,
@@ -75,7 +82,7 @@ struct BackupFile: Transferable, Sendable {
               header[36..<39] == Data("VBK".utf8), let version = header.last,
               (version == 1 && length == BackupArchive.fileSize + 36) || version == 2
         else { throw BackupError.damaged }
-        let file = try Self(id: id, isLegacy: version == 1)
+        let file = try Self(id: id, isLegacy: version == 1, source: Source(name: sourceName, byteCount: length))
         try header.write(to: file.url, options: [.completeFileProtection, .withoutOverwriting])
         let output = try FileHandle(forWritingTo: file.url)
         defer { try? output.close() }

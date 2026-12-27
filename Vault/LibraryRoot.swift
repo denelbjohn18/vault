@@ -15,7 +15,7 @@ enum LibraryTab: String, CaseIterable {
 struct LibraryRoot: View {
     @Bindable var library: SampleLibrary
     let session: VaultSession
-    @State private var tab: LibraryTab = .files
+    private var tab: LibraryTab { session.libraryTab }
     @State private var importing = false
     @State private var completedFirstImport = false
     let firstVisit: Bool
@@ -47,7 +47,7 @@ struct LibraryRoot: View {
         .fullScreenCover(isPresented: $importing) {
             SampleImportView(library: library, lock: session.lock) { importedFolder in
                 completedFirstImport = true
-                tab = importedFolder ? .folders : .files
+                session.libraryTab = importedFolder ? .folders : .files
             } close: {
                 importing = false
             }
@@ -77,7 +77,7 @@ struct LibraryRoot: View {
         HStack(spacing: 12) {
             HStack(spacing: 0) {
                 ForEach(LibraryTab.allCases, id: \.self) { item in
-                    Button { tab = item } label: {
+                    Button { session.libraryTab = item } label: {
                         VStack(spacing: 3) {
                             Image("icon-" + item.icon).resizable().frame(width: 21, height: 21)
                                 .accessibilityHidden(true)

@@ -7,7 +7,7 @@ Working checklist for the publisher. Independent legal review is pending.
 - The publisher is an independent developer in India. Use the name in the current [privacy notice](privacy.md) and [terms](terms.md). The intended audience is adults aged 18 and over worldwide. The product is free with no subscriptions or paid features. The app does not collect dates of birth or verify ages.
 - The draft keeps Indian law and leaves the court unspecified. Confirm this change for each intended market. The policies take effect on first sharing. Enter the actual date then and specify how to communicate future changes.
 - The publisher personally handles requests and complaints through **vault@denelbjohn.in**. A test message arrived. Acknowledge receipt within seven calendar days and track resolution separately. Forwarding is inbound only. Verify the public reply identity without disclosing the developer’s personal address. Routine support correspondence is scheduled for deletion 90 days after resolution, subject to applicable retention duties. Resolve the [open publication questions](publication-review.md) before sharing.
-- Welcome links directly to **Privacy and deletion** and **Terms and conditions**. Settings offers **Privacy and deletion → View terms**. The app reads the privacy notice, terms, code license and branding policy from the bundle. Rebuild after every edit to these files.
+- Welcome links directly to **Privacy and deletion** and **Terms and conditions**. Settings offers **Privacy and deletion → View terms**. The app reads the privacy notice, terms, code license, branding policy, Vault attribution and third-party notices from the bundle. Rebuild after every edit to these files.
 
 ## App privacy answers to verify
 

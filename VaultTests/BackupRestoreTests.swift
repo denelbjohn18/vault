@@ -272,13 +272,18 @@ struct BackupRestoreTests {
         #expect(library.remainingCapacity == 9_997)
         #expect(await library.change { $0.favorites = [2, 13] })
         let original = library.catalog
+        let fullSize = try await StreamingBackup.estimatedSize(catalog: original, lengths: library.lengths)
         let older = try await library.makeBackup(words: words)
+        #expect(try UInt64(Data(contentsOf: older.url).count) == fullSize)
         await #expect(throws: StoreError.corrupt) { try await library.moveToTrash([14]) }
         await #expect(throws: StoreError.corrupt) { try await library.deletePermanently([1]) }
         try await library.moveToTrash([2, 13])
         #expect(library.samples == [1] && library.favorites.isEmpty)
         #expect(library.size(of: [13]) == 3 && library.remainingCapacity == 9_997)
+        let reducedSize = try await StreamingBackup.estimatedSize(catalog: library.catalog, lengths: library.lengths)
         let backup = try await library.makeBackup(words: words)
+        #expect(reducedSize < fullSize)
+        #expect(try UInt64(Data(contentsOf: backup.url).count) == reducedSize)
         let fresh = target.launch()
         let restored = try SampleLibrary(store: fresh, opened: await fresh.restore(backup, words: words, newPattern: replacement))
         #expect(restored.samples == [1] && restored.trash.isEmpty)

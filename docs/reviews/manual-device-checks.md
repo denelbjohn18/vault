@@ -4,7 +4,7 @@ Use this checklist when the candidate is installed. A GitHub push does not updat
 
 ## Before updating an older build
 
-1. Keep the old installation. If it contains anything you need, open each vault in that version. In **Settings → Backup & restore**, enter its nine words and choose **Save encrypted file**. Use a separate connected drive, with a different filename for each copy.
+1. Keep the old installation. If it contains anything you need, open each vault in that version. In **Settings → Backup & restore → Save a backup**, enter its nine words and choose **Save encrypted file**. Use a separate connected drive, with a different filename for each copy.
 2. Choose **Test a backup**, select the saved file, enter the same words and tap **Run backup test**. Preserve the words separately. For irreplaceable files, verify a full restore on another device before updating. If a test fails or the words are missing, stop and preserve the installation.
 3. The new build rewrites the catalog on save. Older builds cannot open the rewritten format. Never uninstall, downgrade or overwrite your last good backup as a test. Restore anything you want to keep from Trash before creating a new backup.
 

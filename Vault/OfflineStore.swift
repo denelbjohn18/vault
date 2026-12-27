@@ -172,6 +172,10 @@ actor OfflineStore {
         state.withLock { $0 = State() }
     }
 
+    nonisolated var currentVaultID: UUID? {
+        state.withLock { $0.session?.id }
+    }
+
     nonisolated func isCurrent(_ handle: VaultHandle) -> Bool {
         state.withLock { $0.handle == handle && $0.session != nil }
     }
@@ -260,8 +264,8 @@ actor OfflineStore {
         try await enroll(pattern: pattern, words: words, catalog: catalog, handle: begin())
     }
 
-    nonisolated(nonsending) func recover(words: String, newPattern: [Int]) async throws -> OpenedVault {
-        try await enroll(pattern: newPattern, words: words, catalog: nil, handle: begin())
+    nonisolated(nonsending) func recover(words: String, newPattern: [Int], vaultID: UUID? = nil) async throws -> OpenedVault {
+        try await enroll(pattern: newPattern, words: words, catalog: nil, handle: begin(), vaultID: vaultID)
     }
 
     nonisolated(nonsending) func restore(_ file: BackupFile, words: String, newPattern: [Int],
@@ -296,7 +300,7 @@ actor OfflineStore {
     }
 
     private func enroll(pattern: [Int], words: String, catalog: Data?, handle: VaultHandle,
-                        restoring: [Int: ResourceInput]? = nil,
+                        vaultID: UUID? = nil, restoring: [Int: ResourceInput]? = nil,
                         beforePublish: @Sendable () throws -> Void = {}) throws -> OpenedVault {
         try perform {
             try check(handle)
@@ -311,7 +315,7 @@ actor OfflineStore {
                 snapshot = Snapshot(catalog: catalog)
                 recoveryKey = try VaultCrypto.recoveryKey(words, salt: slot.recoverySalt)
             } else {
-                guard let found = try match(.words(words), handle: handle) else { throw StoreError.noMatch }
+                let found = try recoveryMatch(words, vaultID: vaultID, handle: handle)
                 slot = found.slot
                 keys = found.keys
                 snapshot = try slot.snapshot(using: found.master)
@@ -367,10 +371,17 @@ actor OfflineStore {
         }
     }
 
-    func verifyRecovery(words: String) throws {
+    // Settings can only change the selected vault. Lock-screen recovery has no selection.
+    private func recoveryMatch(_ words: String, vaultID: UUID?, handle: VaultHandle) throws -> Match {
+        guard let found = try match(.words(words), handle: handle),
+              vaultID == nil || vaultID == found.slot.id else { throw StoreError.noMatch }
+        return found
+    }
+
+    func verifyRecovery(words: String, vaultID: UUID? = nil) throws {
         try perform {
             let handle = state.withLock { $0.handle }
-            guard let found = try match(.words(words), handle: handle) else { throw StoreError.noMatch }
+            let found = try recoveryMatch(words, vaultID: vaultID, handle: handle)
             _ = try found.slot.snapshot(using: found.master)
             try check(handle)
         }
@@ -387,13 +398,10 @@ actor OfflineStore {
                   SymmetricKey(data: keys.prefix(32)) == session.master else { throw BackupError.wrongWords }
             try check(handle)
             let snapshot = try slot.snapshot(using: session.master)
-            var catalog = try BackupContents.portableCatalog(snapshot.catalog, resources: Set(snapshot.objects.keys))
-            catalog.backupPreview = false
-            var lengths = snapshot.objects.mapValues(\.length)
-            if let trash = catalog.trash, !trash.isEmpty {
-                for id in try catalog.purge(trash) { lengths[id] = nil }
-            }
-            let bytes = try PropertyListEncoder().encode(catalog)
+            let catalog = try BackupContents.portableCatalog(snapshot.catalog, resources: Set(snapshot.objects.keys))
+            let plan = try StreamingBackup.Plan(catalog: catalog, lengths: snapshot.objects.mapValues(\.length))
+            let lengths = plan.lengths
+            let bytes = plan.catalog
             for (item, object) in snapshot.objects where object.length == 0 && lengths[item] != nil {
                 _ = try object.read(from: files.object(session.id, object.revision), vault: session.id,
                                     id: item, range: 0..<0) { try check(handle) }

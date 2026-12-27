@@ -26,6 +26,84 @@ struct VaultSessionTests {
 
     private struct UnexpectedRoute: Error {}
 
+    @Test func changingPatternOnlyAcceptsTheSelectedVault() async throws {
+        defer { cleanup() }
+        let session = launch()
+        func create(_ pattern: [Int]) async -> String {
+            session.begin()
+            session.propose(pattern)
+            session.confirm(pattern)
+            let words = session.words
+            session.checkWords()
+            session.verify(words)
+            session.finish()
+            await session.operation?.value
+            return words
+        }
+        let otherWords = await create(first)
+        let selectedWords = await create(second)
+        guard case .library(let library, _) = session.route else { throw UnexpectedRoute() }
+        session.showPatternChange()
+        #expect(!library.isUnlocked && session.changingPattern)
+        session.recover(otherWords)
+        await session.operation?.value
+        guard case .recover = session.route else { throw UnexpectedRoute() }
+        #expect(session.notice != nil)
+        session.notice = nil
+        session.recover(selectedWords)
+        await session.operation?.value
+        guard case .draw = session.route else { throw UnexpectedRoute() }
+        session.lock()
+        #expect(!session.changingPattern)
+        session.showRecovery()
+        session.recover(otherWords)
+        await session.operation?.value
+        guard case .draw = session.route else { throw UnexpectedRoute() }
+        session.lock()
+    }
+
+    @Test func privacyReaderPreservesEveryBundledParagraph() {
+        let sections = PrivacyNotice.Document.privacy.sections
+        #expect(sections.first == "# Privacy and deletion")
+        let paragraphs = Array(sections.dropFirst())
+        let outline = PrivacyNotice.Outline(paragraphs)
+        let topics = outline.topics.flatMap { ["## " + $0.title] + $0.paragraphs }
+        #expect(outline.introduction + topics + outline.closing == paragraphs)
+        #expect(outline.topics.contains { $0.title == "How to delete your files" && !$0.paragraphs.isEmpty })
+        #expect(outline.closing.first?.hasPrefix("**Effective date:**") == true)
+        #expect(outline.supportAddress == "vault@denelbjohn.in")
+    }
+
+    @Test func termsAndBrandingPreserveEveryBundledParagraph() {
+        for page in [PrivacyNotice.Document.terms, .branding] {
+            let sections = page.sections
+            #expect(sections.first?.hasPrefix("# ") == true)
+            let paragraphs = Array(sections.dropFirst())
+            let outline = PrivacyNotice.Outline(paragraphs)
+            let topics = outline.topics.flatMap { ["## " + $0.title] + $0.paragraphs }
+            #expect(outline.introduction + topics + outline.closing == paragraphs)
+            #expect(!outline.introduction.isEmpty)
+            #expect(!outline.topics.isEmpty)
+            if page == .terms { #expect(outline.closing.first?.hasPrefix("**Effective date:**") == true) }
+        }
+    }
+
+    @Test func licenseRetainsAllClausesAndAppendix() throws {
+        let sections = PrivacyNotice.Document.license.sections
+        let outline = try #require(LicenseReader.Outline(sections))
+        let text = outline.header + [outline.scope] + outline.topics.flatMap { [$0.title] + $0.paragraphs }
+        func words(_ lines: [String]) -> [Substring] {
+            lines.joined(separator: " ").split(whereSeparator: \.isWhitespace)
+        }
+        #expect(words(text) == words(sections))
+        #expect(outline.topics.count == 10)
+        #expect(outline.topics.last?.title == "APPENDIX:")
+        #expect(LicenseReader.Outline(Array(sections.prefix(3))) == nil)
+        for credit in LicenseReader.credits {
+            #expect(PrivacyNotice.bundledText(credit.file)?.isEmpty == false)
+        }
+    }
+
     @Test func policyAddressesStayReadableWithoutActiveLinks() {
         let rendered = PrivacyNotice.bodyText("""
         [Terms](terms.md) [License](../../LICENSE) [Policy](https://example.org/privacy)
@@ -146,6 +224,14 @@ struct VaultSessionTests {
         fresh.finishImport(request, result: .success([file]))
         await fresh.operation?.value
         #expect(fresh.selectedFile?.id == backup.id)
+        #expect(fresh.selectedFile?.source?.name == file.lastPathComponent)
+        let fileBytes = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize
+        #expect(fresh.selectedFile?.source?.byteCount == fileBytes)
+        let change = try #require(fresh.startImport())
+        fresh.verifyBackup(words: words)
+        #expect(fresh.operation == nil)
+        fresh.finishImport(change, result: nil)
+        #expect(fresh.selectedFile?.id == backup.id)
         fresh.verifyBackup(words: "one two three four five six seven eight nine")
         await fresh.operation?.value
         #expect(fresh.notice != nil)
@@ -193,6 +279,11 @@ struct VaultSessionTests {
         session.finishImport(request, result: .success([backup.url]))
         await session.operation?.value
         let copy = try #require(session.selectedFile?.url)
+        let change = try #require(session.startImport())
+        session.rehearseBackup(words: words)
+        #expect(session.operation == nil)
+        session.finishImport(change, result: nil)
+        #expect(session.selectedFile?.url == copy)
         session.verifyBackup(words: words)
         #expect(session.operation == nil)
         session.rehearseBackup(words: "one two three four five six seven eight nine")

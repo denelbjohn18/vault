@@ -92,7 +92,7 @@ def disclosure_status(privacy, terms):
 def check_disclosures(root, app, require_final):
     privacy = root / "docs/legal/privacy.md"
     terms = root / "docs/legal/terms.md"
-    for source in (privacy, terms, root / "LICENSE", root / "BRANDING.md",
+    for source in (privacy, terms, root / "LICENSE", root / "NOTICE", root / "BRANDING.md",
                    *(root / "Vault").rglob("*-LICENSE.txt")):
         copy = app / source.name
         require(copy.is_file() and copy.read_bytes() == source.read_bytes(),

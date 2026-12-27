@@ -46,17 +46,17 @@ If an original won’t open, try **Settings → Vault storage → Check original
 
 | I want to… | Choose | What I get |
 | --- | --- | --- |
-| Keep a whole vault safe | **Settings → Backup & restore → Save encrypted file** | A locked `.vaultbackup` file with active items, folders and favorites. Trash is excluded. Enter the nine words when asked. |
+| Keep a whole vault safe | **Settings → Backup & restore → Save a backup** | A locked `.vaultbackup` file with active items, folders and favorites. Trash is excluded. Enter the nine words when asked. |
 | Check a saved backup | **Settings → Backup & restore → Test a backup** | Vault checks every file and compares a temporary restore of one file. Your open vault and backup stay unchanged. |
 | Use one picture in another app | **Share → Export to Files** | An **unencrypted** copy. A Live Photo produces a still and a video. Anyone with access to those files can open them. |
 
 Choose **On My iPhone** or **On My iPad** to keep a copy local. A folder in Files may sync through its provider. If your only backup is on your phone, losing the phone can mean losing both copies.
 
-Open **Privacy and deletion** before setup or in **Settings** to read about permissions, temporary files, exports and removing your data. Select **View terms** for the preview terms, code license and branding policy. All four documents are available offline.
+Open **Privacy and deletion** before setup or in **Settings** to read about permissions, temporary files, exports and removing your data. Select **View terms** for the preview terms, code license and branding policy. **Code license → Credits & licenses** includes the Vault attribution and third-party notices. All documents are available offline.
 
 **Need help offline?** Open **Offline guide** at the bottom of **Settings**. In **Privacy & locking**, you can hide filenames and folder covers for this vault. The pattern trail and idle timer apply to all vaults on this device. Choose 1, 2 or 5 minutes of inactivity before Vault locks. The default is 2 minutes. Switching apps locks an open vault immediately. During setup you can switch apps from the screen showing your new recovery words and return within one minute, subject to the idle limit.
 
-**Need a new pattern?** Choose **Settings → Change pattern** or tap **Recover** on the lock screen. Both routes require your nine recovery words. Vault only shows them during setup.
+**Need a new pattern?** Choose **Settings → Change pattern**. Vault locks immediately. Enter this vault’s nine recovery words and confirm your new pattern. If you’re already locked out, tap **Recover** on the lock screen. Vault only shows them during setup.
 
 **Starting on another device?** Tap **Restore a backup**, choose the file in Files, enter the words and tap **Verify backup**. Set a new pattern. Vault restores a separate library and leaves existing vaults in place. [Walk through a practice restore](docs/reviews/portable-backups.md).
 

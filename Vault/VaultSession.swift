@@ -19,6 +19,9 @@ final class VaultSession {
     private(set) var transferStatus: String?
     private var generation = UUID()
     private(set) var hasExistingVault = false
+    var libraryTab: LibraryTab = .files
+    private var patternChangeVault: UUID?
+    var changingPattern: Bool { patternChangeVault != nil }
     private var recovery: String?
     private var copiedChange: Int?
     var hasCopiedWords: Bool { copiedChange != nil }
@@ -154,6 +157,8 @@ final class VaultSession {
         selectedFile = nil
         preparedFile = nil
         transferStatus = nil
+        patternChangeVault = nil
+        libraryTab = .files
         recovery = nil
         pendingPattern = []
         words = ""
@@ -213,7 +218,8 @@ final class VaultSession {
                     self.transferStatus = "Verifying and restoring…"
                     opened = try await self.store.restore(file, words: recovery, newPattern: pattern)
                 } else {
-                    opened = try await self.store.recover(words: recovery, newPattern: pattern)
+                    opened = try await self.store.recover(words: recovery, newPattern: pattern,
+                                                          vaultID: self.patternChangeVault)
                 }
                 try self.present(opened)
             }
@@ -283,11 +289,16 @@ final class VaultSession {
         route = .backup(library)
     }
 
+    func clearBackupSelection() {
+        guard case .backup = route, operation == nil else { return }
+        selectedFile = nil
+        fileRequest = nil
+    }
+
     func closeBackup() {
         guard case .backup(let library) = route, operation == nil else { return }
         preparedFile = nil
-        selectedFile = nil
-        fileRequest = nil
+        clearBackupSelection()
         route = .library(library, isNew: false)
     }
 
@@ -307,7 +318,7 @@ final class VaultSession {
         guard case .backup = route, preparedFile?.id == id else { return }
         preparedFile = nil
         switch result {
-        case .success: notice = "Files accepted your encrypted backup. Keep your words separately and choose Test a backup to check this copy."
+        case .success: notice = "Files accepted your encrypted backup. Use Test a backup to verify the saved copy."
         case .failure: notice = "Files couldn’t confirm the save. Check the destination before trying again."
         case nil: break
         }
@@ -328,7 +339,6 @@ final class VaultSession {
 
     func startImport() -> UUID? {
         guard canChooseBackup, operation == nil, fileRequest == nil else { return nil }
-        selectedFile = nil
         let request = UUID()
         fileRequest = request
         return request
@@ -338,6 +348,8 @@ final class VaultSession {
         guard canChooseBackup, fileRequest == request else { return }
         fileRequest = nil
         guard let result else { return }
+        // Cancel keeps the current selection. A replacement must stand on its own.
+        selectedFile = nil
         guard case .success(let urls) = result, urls.count == 1, let url = urls.first else {
             notice = "Files couldn’t open this backup. Choose another file."
             return
@@ -351,7 +363,7 @@ final class VaultSession {
     }
 
     func rehearseBackup(words: String) {
-        guard case .backup(let library) = route, library.isUnlocked, let file = selectedFile,
+        guard case .backup(let library) = route, library.isUnlocked, fileRequest == nil, let file = selectedFile,
               canAttempt(words) else { return }
         run {
             self.transferStatus = "Testing the backup…"
@@ -362,14 +374,14 @@ final class VaultSession {
             self.delay.reset()
             self.notice = switch result {
             case .empty: "The backup opened, but it contains no files to test. Your vault is unchanged."
-            case .compared(let bytes):
-                "Backup test passed. All files verified. One file (\(bytes.formatted()) bytes) was restored, compared and discarded. Your vault is unchanged."
+            case .compared:
+                "Backup test passed. All files verified and one file restored temporarily. Your vault is unchanged."
             }
         }
     }
 
     func verifyBackup(words: String) {
-        guard case .restore = route, let file = selectedFile, canAttempt(words) else { return }
+        guard case .restore = route, fileRequest == nil, let file = selectedFile, canAttempt(words) else { return }
         run {
             self.transferStatus = "Checking backup…"
             try await file.verify(words: words)
@@ -389,6 +401,14 @@ final class VaultSession {
         return wait == 0
     }
 
+    func showPatternChange() {
+        guard case .library(let library, _) = route, !library.saving, library.isUnlocked,
+              let id = store.currentVaultID else { return }
+        lock()
+        patternChangeVault = id
+        route = .recover
+    }
+
     func showRecovery() {
         lock()
         route = .recover
@@ -398,7 +418,7 @@ final class VaultSession {
         guard case .recover = route, canAttempt(input) else { return }
         run {
             do {
-                try await self.store.verifyRecovery(words: input)
+                try await self.store.verifyRecovery(words: input, vaultID: self.patternChangeVault)
                 try Task.checkCancellation()
                 self.delay.reset()
                 self.recovery = input
@@ -406,7 +426,9 @@ final class VaultSession {
             } catch StoreError.noMatch {
                 try Task.checkCancellation()
                 self.delay.failed()
-                self.notice = "These words couldn’t open a local vault. Check the words and order."
+                self.notice = self.changingPattern
+                    ? "These words don’t match this vault. Check the words and their order."
+                    : "These words couldn’t open a local vault. Check the words and order."
             }
         }
     }
@@ -423,6 +445,8 @@ final class VaultSession {
         fileRequest = nil
         selectedFile = nil
         copiedChange = nil  // Allow pasting after setup. iOS expires the item independently.
+        patternChangeVault = nil
+        libraryTab = .files
         recovery = nil
         pendingPattern = []
         words = ""
