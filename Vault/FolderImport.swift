@@ -9,7 +9,7 @@ struct FolderImport: Sendable {
     private static let entryKeys: Set<URLResourceKey> = [.isPackageKey, .isAliasFileKey]
 
     @concurrent static func prepare(_ url: URL, limit: Int,
-                                    space: ImportSpace = .device,
+                                    reservation: ImportReservation? = nil, space: ImportSpace = .device,
                                     progress: @Sendable (Int, Int?) -> Void = { _, _ in }) async throws -> Self {
         try Task.checkCancellation()
         guard url.isFileURL else { throw StoreError.unavailable }
@@ -25,7 +25,7 @@ struct FolderImport: Sendable {
             var result: Result<Self, Error>?
             coordinator.coordinate(readingItemAt: url, options: [], error: &error) { local in
                 result = Result { try stage(local, limit: min(limit, LibraryCatalog.itemLimit),
-                                            space: space, progress: progress) }
+                                            reservation: reservation, space: space, progress: progress) }
             }
             try Task.checkCancellation()
             guard let result, error == nil else { throw StoreError.unavailable }
@@ -51,8 +51,8 @@ struct FolderImport: Sendable {
         return info
     }
 
-    private static func stage(_ root: URL, limit: Int, space: ImportSpace,
-                              progress: @Sendable (Int, Int?) -> Void) throws -> Self {
+    private static func stage(_ root: URL, limit: Int, reservation: ImportReservation?,
+                              space: ImportSpace, progress: @Sendable (Int, Int?) -> Void) throws -> Self {
         let original = try inspect(root)
         // Same-volume descendants of a local folder still get the per-entry dataless,
         // placeholder, alias and link checks. Avoid a provider round trip for every local name.
@@ -69,6 +69,7 @@ struct FolderImport: Sendable {
         var batchBytes: UInt64 = 0
         var inputs: [(parent: String, url: URL)] = []
         for entry in entries {
+            try reservation?.check()
             let level = entries.level
             guard let url = entry as? URL, level > 0, level <= ancestors.count else { throw StoreError.unavailable }
             ancestors.removeSubrange(level...)
@@ -92,7 +93,7 @@ struct FolderImport: Sendable {
         }
         guard !failed else { throw StoreError.unavailable }
         inputs.sort { ($0.parent, $0.url.lastPathComponent) < ($1.parent, $1.url.lastPathComponent) }
-        let staging = try MediaStaging(space: space, batchBytes: batchBytes)
+        let staging = try MediaStaging(reservation: reservation, space: space, batchBytes: batchBytes)
         progress(0, inputs.count)
         let files = try inputs.enumerated().map { index, input in
             let file = try staging.copy(input.url, name: nil, typeIdentifier: nil)

@@ -37,14 +37,14 @@ enum MediaSelection {
     case photos([NSItemProvider])
     case files([URL])
 
-    @MainActor func prepare(limit: Int) async throws -> [MediaSource] {
+    @MainActor func prepare(limit: Int, reservation: ImportReservation? = nil) async throws -> [MediaSource] {
         try Task.checkCancellation()
         switch self {
         case .photos(let providers):
             guard !providers.isEmpty else { return [] }
             guard providers.count <= limit
             else { throw StoreError.tooLarge }
-            let staging = try await Self.photoStaging()
+            let staging = try await Self.photoStaging(reservation)
             var sources = [MediaSource]()
             for provider in providers {
                 try Task.checkCancellation()
@@ -56,16 +56,16 @@ enum MediaSelection {
         case .files(let urls):
             guard !urls.isEmpty else { return [] }
             guard urls.count <= limit else { throw StoreError.tooLarge }
-            return try await Self.prepareFiles(urls)
+            return try await Self.prepareFiles(urls, reservation: reservation)
         }
     }
 
-    @concurrent private static func photoStaging() async throws -> MediaStaging {
-        try MediaStaging()
+    @concurrent private static func photoStaging(_ reservation: ImportReservation?) async throws -> MediaStaging {
+        try MediaStaging(reservation: reservation)
     }
 
-    @concurrent private static func prepareFiles(_ urls: [URL]) async throws -> [MediaSource] {
-        let staging = try MediaStaging()
+    @concurrent private static func prepareFiles(_ urls: [URL], reservation: ImportReservation?) async throws -> [MediaSource] {
+        let staging = try MediaStaging(reservation: reservation)
         var sources: [MediaSource] = []
         for url in urls {
             try Task.checkCancellation()

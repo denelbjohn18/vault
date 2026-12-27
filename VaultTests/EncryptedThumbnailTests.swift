@@ -72,7 +72,7 @@ struct EncryptedThumbnailTests {
         let url = try #require(Bundle.main.url(forResource: "fixture-1", withExtension: "png"))
         var image = try Data(contentsOf: url)
         image.append(Data(repeating: 0, count: 8 << 20))
-        let stage = try MediaStaging()
+        let stage = try MediaStaging(reservation: library.reserveImport())
         let info = MediaMetadata(name: "large.png", typeIdentifier: "public.png")
         try await library.importMedia([stage.copy(.legacy(image), metadata: info),
                                        stage.copy(.legacy(image), metadata: info)], to: nil)

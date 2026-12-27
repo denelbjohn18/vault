@@ -76,7 +76,7 @@ struct BackupRestoreTests {
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
         let library = try SampleLibrary(store: store, opened: opened)
         try await library.add([1], to: nil)
-        let staged = try await MediaSelection.files(urls).prepare(limit: 4)
+        let staged = try await MediaSelection.files(urls).prepare(limit: 4, reservation: library.reserveImport())
         try await library.importMedia(staged, to: "Trip")
         #expect(library.samples == [1, 13, 14, 15, 16])
         #expect(library.media[13]?.isImage == true)
@@ -138,16 +138,18 @@ struct BackupRestoreTests {
         let motion = Data(repeating: 42, count: StreamResource.chunkSize + 13)
         try png.write(to: day.appending(path: "Still.png"))
         try motion.write(to: root.appending(path: "Movie.mov"))
-        let folder = try await FolderImport.prepare(root, limit: 2)
+        let folder = try await FolderImport.prepare(root, limit: 2, reservation: library.reserveImport())
         try await library.importFolder(folder, to: nil)
         #expect(library.catalog.children(of: nil) == ["Old/Title", "Trip", "Trip (2)"])
         #expect(library.catalog.children(of: "Trip (2)") == ["Trip (2)/Day"])
         #expect(library.folders["Trip (2)/Day/Empty"] == [])
         #expect(library.folders["Trip"] == [])
         #expect(library.folders["Trip (2)/Day"] == [14])
-        try await library.importFolder(folder, to: "Trip")
+        let another = try await FolderImport.prepare(root, limit: 2, reservation: library.reserveImport())
+        try await library.importFolder(another, to: "Trip")
         #expect(library.catalog.children(of: "Trip") == ["Trip/Trip"])
-        let pair = try folder.files[1].paired(with: folder.files[0])
+        let paired = try await FolderImport.prepare(root, limit: 2, reservation: library.reserveImport())
+        let pair = try paired.files[1].paired(with: paired.files[0])
         try await library.importMedia([pair], to: "Trip (2)/Day/Empty")
         let stillID = try #require(library.samples.last)
         let motionID = try #require(library.media[stillID]?.motionID)
@@ -180,7 +182,7 @@ struct BackupRestoreTests {
         let store = source.launch()
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(LibraryCatalog()))
         let library = try SampleLibrary(store: store, opened: opened)
-        let staging = try MediaStaging()
+        let staging = try MediaStaging(reservation: library.reserveImport())
         let still = try staging.copy(.legacy(Data([10, 11])), metadata: .init(name: "Still.jpg", typeIdentifier: "public.jpeg"))
         let movie = try staging.copy(.legacy(Data([12])), metadata: .init(name: "Clip.mov", typeIdentifier: "com.apple.quicktime-movie"))
         try await library.importMedia([still.paired(with: movie)], to: nil)
@@ -242,7 +244,7 @@ struct BackupRestoreTests {
             renderer.beginPage()
             renderer.fill(CGRect(x: 15, y: 20, width: 40, height: 50))
         }
-        let staging = try MediaStaging()
+        let staging = try MediaStaging(reservation: library.reserveImport())
         let info = MediaMetadata(name: "Example.pdf", typeIdentifier: "com.adobe.pdf")
         let good = try staging.copy(.legacy(pdf), metadata: info)
         let bad = try staging.copy(.legacy(Data([1, 2])), metadata: info)
@@ -264,7 +266,7 @@ struct BackupRestoreTests {
         let empty = LibraryCatalog(folders: ["Trip": []])
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(empty))
         let library = try SampleLibrary(store: store, opened: opened)
-        let staging = try MediaStaging()
+        let staging = try MediaStaging(reservation: library.reserveImport())
         let still = try staging.copy(.legacy(Data([10, 11])), metadata: .init(name: "Private.jpg", typeIdentifier: "public.jpeg"))
         let movie = try staging.copy(.legacy(Data([12])), metadata: .init(name: "Motion.mov", typeIdentifier: "com.apple.quicktime-movie"))
         try await library.add([1, 2], to: "Trip")
@@ -305,7 +307,9 @@ struct BackupRestoreTests {
         #expect(next.favorites == [2])
         let reader = try older.reader(words: words, check: {})
         #expect(try reader.read(14, offset: 0, count: 1) == Data([12]))
-        #expect(try movie.read(offset: 0, count: 1) == Data([12]))
+        // The independent backup survives. An old review must not retain readable bytes.
+        #expect(throws: StoreError.locked) { try movie.read(offset: 0, count: 1) }
+        #expect(!FileManager.default.fileExists(atPath: movie.stagedURL.path))
     }
 
     @Test @MainActor func interruptedPurgeKeepsOldCatalogAndReclaimsOnlyPublishedRemovals() async throws {
@@ -367,7 +371,7 @@ struct BackupRestoreTests {
         let initial = LibraryCatalog(folders: ["Practice": []], hideFilenames: true)
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
         let library = try SampleLibrary(store: store, opened: opened)
-        let stage = try MediaStaging()
+        let stage = try MediaStaging(reservation: library.reserveImport())
         #expect(LibraryCatalog.itemLimit == 10_000)
         let start = ContinuousClock.now
         let originals = (0..<LibraryCatalog.itemLimit).map { Data("File \($0)".utf8) }
@@ -414,7 +418,7 @@ struct BackupRestoreTests {
         let initial = LibraryCatalog(folders: ["Old": []])
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(initial))
         let library = try SampleLibrary(store: store, opened: opened)
-        let stage = try MediaStaging()
+        let stage = try MediaStaging(reservation: library.reserveImport())
         let still = try stage.copy(.legacy(Data([1])), metadata: .init(name: "s.jpg", typeIdentifier: "public.jpeg"))
         let video = try stage.copy(.legacy(Data([2])), metadata: .init(name: "v.mov", typeIdentifier: "com.apple.quicktime-movie"))
         let pair = try still.paired(with: video)
@@ -491,7 +495,7 @@ struct BackupRestoreTests {
         let opened = try await store.create(pattern: pattern, words: words, catalog: PropertyListEncoder().encode(LibraryCatalog()))
         let library = try SampleLibrary(store: store, opened: opened)
         do {
-            let staged = try await MediaSelection.files([file]).prepare(limit: 1)
+            let staged = try await MediaSelection.files([file]).prepare(limit: 1, reservation: library.reserveImport())
             try await library.importMedia(staged, to: nil)
         }
         try FileManager.default.removeItem(at: file)
@@ -527,7 +531,7 @@ struct BackupRestoreTests {
         let opened = try await store.create(pattern: pattern, words: words,
                                             catalog: PropertyListEncoder().encode(LibraryCatalog()))
         let library = try SampleLibrary(store: store, opened: opened)
-        let sources = try await MediaSelection.files([file]).prepare(limit: 1)
+        let sources = try await MediaSelection.files([file]).prepare(limit: 1, reservation: library.reserveImport())
         try await library.importMedia(sources, to: nil)
         let saved = try source.files()
         let empty = try #require(saved.keys.first { $0.contains(".objects/") && saved[$0]?.isEmpty == true })

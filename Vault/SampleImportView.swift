@@ -74,7 +74,8 @@ struct SampleImportView: View {
             do {
                 if origin == .folder {
                     guard case .files(let urls) = selection, urls.count == 1 else { throw StoreError.unavailable }
-                    let prepared = try await FolderImport.prepare(urls[0], limit: capacity) { count, total in
+                    let prepared = try await FolderImport.prepare(urls[0], limit: capacity,
+                                                                  reservation: library.reserveImport()) { count, total in
                         Task { @MainActor in
                             guard task != nil, step == .add else { return }
                             folderProgress = total.map { "Preparing \(count) of \($0) files…" }
@@ -86,7 +87,7 @@ struct SampleImportView: View {
                     tree = prepared
                     media = prepared.files
                 } else {
-                    let sources = try await selection.prepare(limit: capacity)
+                    let sources = try await selection.prepare(limit: capacity, reservation: library.reserveImport())
                     try Task.checkCancellation()
                     guard !sources.isEmpty else { return }
                     guard sources.count <= capacity else { throw StoreError.tooLarge }
@@ -202,7 +203,7 @@ struct SampleImportView: View {
             failure = cameraFailure
             cameraFailure = nil
         }) {
-            CameraCapture(isUnlocked: { library.isUnlocked }) { result in
+            CameraCapture(isUnlocked: { library.isUnlocked }, reserveImport: library.reserveImport) { result in
                 guard request == .camera else { return }
                 request = nil
                 takingPhoto = false

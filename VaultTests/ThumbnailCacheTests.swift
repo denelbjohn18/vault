@@ -14,9 +14,9 @@ struct ThumbnailCacheTests {
         return try SampleLibrary(store: store, opened: opened)
     }
 
-    private func photo(_ number: Int) throws -> MediaSource {
+    private func photo(_ number: Int, in library: SampleLibrary) throws -> MediaSource {
         let url = try #require(Bundle.main.url(forResource: "fixture-\(number)", withExtension: "png"))
-        return try MediaStaging().copy(url, name: "Photo.png", typeIdentifier: "public.png")
+        return try MediaStaging(reservation: library.reserveImport()).copy(url, name: "Photo.png", typeIdentifier: "public.png")
     }
 
     private func preview(_ library: SampleLibrary, viewing: Bool = false) async throws -> CGImage {
@@ -29,7 +29,7 @@ struct ThumbnailCacheTests {
     @Test func overlappingLoadsShareOnlyThumbnailsAndRespectEviction() async throws {
         defer { installation.cleanup() }
         let library = try await create(installation.launch())
-        try await library.importMedia([photo(1)], to: nil)
+        try await library.importMedia([photo(1, in: library)], to: nil)
         async let grid = preview(library)
         async let strip = preview(library)
         let (first, second) = try await (grid, strip)
@@ -53,7 +53,7 @@ struct ThumbnailCacheTests {
         let opened = try await store.create(pattern: pattern, words: words,
                                             catalog: PropertyListEncoder().encode(LibraryCatalog()))
         let library = try SampleLibrary(store: store, opened: opened)
-        try await library.importMedia([photo(1)], to: nil)
+        try await library.importMedia([photo(1, in: library)], to: nil)
         _ = try await preview(library)
         let cacheReleased = { [weak cache = store.thumbnails(for: opened.handle)] in cache == nil }
         #expect(!cacheReleased())
@@ -66,8 +66,7 @@ struct ThumbnailCacheTests {
     @Test func deletionRejectsLateResultsEvenWhenNameLengthAndIDRepeat() async throws {
         defer { installation.cleanup() }
         let library = try await create(installation.launch())
-        let source = try photo(1)
-        try await library.importMedia([source], to: nil)
+        try await library.importMedia([photo(1, in: library)], to: nil)
         let original = try await preview(library)
         let revision = try #require(library.thumbnailRevision(13))
         try await library.moveToTrash([13])
@@ -75,7 +74,7 @@ struct ThumbnailCacheTests {
         #expect(trashed === original)
         try await library.deletePermanently([13])
         #expect(library.thumbnailRevision(13) == nil)
-        try await library.importMedia([source], to: nil)
+        try await library.importMedia([photo(1, in: library)], to: nil)
         let replacement = try #require(library.thumbnailRevision(13))
         #expect(revision != replacement)
         #expect(throws: StoreError.unavailable) {
@@ -91,7 +90,7 @@ struct ThumbnailCacheTests {
         let store = installation.launch()
         let session = VaultSession(store: store)
         let first = try await create(store)
-        try await first.importMedia([photo(1)], to: nil)
+        try await first.importMedia([photo(1, in: first)], to: nil)
         store.lock()
         session.unlock(pattern)
         await session.operation?.value
@@ -109,7 +108,7 @@ struct ThumbnailCacheTests {
                                             words: "zero two three four five six seven eight nine",
                                             catalog: PropertyListEncoder().encode(LibraryCatalog()))
         let sibling = try SampleLibrary(store: store, opened: opened)
-        try await sibling.importMedia([photo(2)], to: nil)
+        try await sibling.importMedia([photo(2, in: sibling)], to: nil)
         let other = try await preview(sibling)
         #expect(other !== image)
         await #expect(throws: StoreError.locked) {
@@ -128,7 +127,7 @@ struct ThumbnailCacheTests {
     @Test func originalCheckEvictsDamagedStillAndRejectsLateInsert() async throws {
         defer { installation.cleanup() }
         let library = try await create(installation.launch())
-        try await library.importMedia([photo(1)], to: nil)
+        try await library.importMedia([photo(1, in: library)], to: nil)
         let image = try await preview(library)
         let revision = try #require(library.thumbnailRevision(13))
         let files = try installation.files()

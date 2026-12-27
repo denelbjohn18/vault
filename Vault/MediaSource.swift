@@ -52,35 +52,85 @@ final class TransferFolder: Sendable {
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
+// Choose final IDs before the first encrypted write. Concurrent selections can propose
+// the same ID, so the store must recheck ownership and collisions when publishing.
+final class ImportReservation: Sendable {
+    let vault: UUID
+    let handle: VaultHandle
+    private let store: OfflineStore
+    private let used: Set<Int>
+    private let cursor = OSAllocatedUnfairLock(initialState: 13)
+
+    init(store: OfflineStore, handle: VaultHandle, used: Set<Int>) throws {
+        guard let vault = store.currentVaultID, store.isCurrent(handle) else { throw StoreError.locked }
+        self.vault = vault
+        self.handle = handle
+        self.store = store
+        self.used = used
+    }
+
+    func check() throws {
+        guard store.isCurrent(handle) else { throw StoreError.locked }
+    }
+
+    func allocate() throws -> Int {
+        try check()
+        return try cursor.withLock { next in
+            while used.contains(next) { next += 1 }
+            guard next <= LibraryCatalog.resourceLimit + 12 else { throw StoreError.tooLarge }
+            defer { next += 1 }
+            return next
+        }
+    }
+}
+
 final class MediaSource: Sendable {
     let motion: MediaSource?
     private let folder: TransferFolder
     private let owner: UUID
-    private let object: StreamResource
+    let object: StreamResource
+    let reservedID: Int
+    private let reservation: ImportReservation?
+    var stagedURL: URL { folder.url.appending(path: object.revision.uuidString) }
+
+    func validateDestination(handle: VaultHandle, vault: UUID, id: Int) throws {
+        guard reservation?.handle == handle, owner == vault, reservedID == id else { throw StoreError.locked }
+        try reservation?.check()
+    }
+
     let metadata: MediaMetadata
     var name: String { metadata.name }
     var typeIdentifier: String { metadata.typeIdentifier }
     var length: UInt64 { object.length }
 
-    fileprivate init(folder: TransferFolder, metadata: MediaMetadata, input: ResourceInput,
+    fileprivate init(folder: TransferFolder, reservation: ImportReservation?,
+                     metadata: MediaMetadata, input: ResourceInput,
                      reserve: (UInt64) throws -> Void,
                      check: @Sendable () throws -> Void) throws {
         motion = nil
         self.folder = folder
         self.metadata = metadata
-        let owner = UUID()
+        self.reservation = reservation
+        let id = try reservation?.allocate() ?? 0
+        reservedID = id
+        let owner = reservation?.vault ?? UUID()
         self.owner = owner
-        object = try StreamResource(vault: owner, id: 0, source: input, destination: { revision, length in
+        object = try StreamResource(vault: owner, id: id, source: input, destination: { revision, length in
             try reserve(length)
             let target = folder.url.appending(path: revision.uuidString)
             try Data().write(to: target, options: [.completeFileProtection, .withoutOverwriting])
             return target
-        }, check: check)
+        }, check: {
+            try reservation?.check()
+            try check()
+        })
     }
 
     private init(still: MediaSource, motion: MediaSource) {
         folder = still.folder
         owner = still.owner
+        reservation = still.reservation
+        reservedID = still.reservedID
         object = still.object
         metadata = still.metadata
         self.motion = motion
@@ -105,25 +155,31 @@ final class MediaSource: Sendable {
     }
 
     func read(offset: UInt64, count: Int) throws -> Data {
-        try object.read(from: folder.url.appending(path: object.revision.uuidString), vault: owner,
-                        id: 0, range: offset..<(offset + UInt64(count))) { try Task.checkCancellation() }
+        try reservation?.check()
+        return try object.read(from: stagedURL, vault: owner, id: reservedID,
+                               range: offset..<(offset + UInt64(count))) {
+            try reservation?.check()
+            try Task.checkCancellation()
+        }
     }
 }
 
 final class MediaStaging: Sendable {
     private let folder: TransferFolder
+    private let reservation: ImportReservation?
     private let remaining: OSAllocatedUnfairLock<UInt64?>
 
-    // The review copy stays on disk until the vault copy is committed. Budget both
-    // from one capacity reading per selection, including parts supplied by Photos later.
-    init(space: ImportSpace? = .device, batchBytes: UInt64 = 0) throws {
+    // A nil reservation is for standalone review or backup rehearsal. It cannot be published.
+    init(reservation: ImportReservation? = nil, space: ImportSpace? = .device, batchBytes: UInt64 = 0) throws {
+        self.reservation = reservation
+        try reservation?.check()
         folder = try TransferFolder()
         var budget: UInt64?
         if let available = space?.available(folder.url) {
             let overhead = ImportSpace.slotBytes(catalogSize: 0, resources: 0)
-            guard available >= overhead, (available - overhead) / 2 >= batchBytes
+            guard available >= overhead, available - overhead >= batchBytes
             else { throw InsufficientImportSpace() }
-            budget = (available - overhead) / 2
+            budget = available - overhead
         }
         remaining = OSAllocatedUnfairLock(initialState: budget)
     }
@@ -189,6 +245,7 @@ final class MediaStaging: Sendable {
               check: @Sendable () throws -> Void = { try Task.checkCancellation() }) throws -> MediaSource {
         guard metadata.valid, metadata.motionID == nil else { throw StoreError.unavailable }
         try check()
-        return try MediaSource(folder: folder, metadata: metadata, input: input, reserve: reserve, check: check)
+        return try MediaSource(folder: folder, reservation: reservation, metadata: metadata,
+                               input: input, reserve: reserve, check: check)
     }
 }

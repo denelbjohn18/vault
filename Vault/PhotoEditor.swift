@@ -81,7 +81,8 @@ actor PhotoEditProcessor {
         return output
     }
 
-    func savedCopy(_ image: CGImage, adjustments: PhotoEditAdjustments) throws -> MediaSource {
+    func savedCopy(_ image: CGImage, adjustments: PhotoEditAdjustments,
+                   reservation: ImportReservation? = nil) throws -> MediaSource {
         try Task.checkCancellation()
         let result = transformed(image, adjustments: adjustments)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
@@ -89,7 +90,8 @@ actor PhotoEditProcessor {
         else { throw PhotoEditError.unavailable }
         try Task.checkCancellation()
         guard data.count <= Self.outputByteLimit else { throw PhotoEditError.outputTooLarge }
-        return try MediaStaging().copy(.legacy(data), metadata: MediaMetadata(name: "Edited photo.png", typeIdentifier: UTType.png.identifier))
+        let metadata = MediaMetadata(name: "Edited photo.png", typeIdentifier: UTType.png.identifier)
+        return try MediaStaging(reservation: reservation).copy(.legacy(data), metadata: metadata)
     }
 }
 
@@ -287,7 +289,8 @@ struct PhotoEditor: View {
         saveTask = Task {
             defer { saving = false }
             do {
-                let source = try await PhotoEditProcessor.shared.savedCopy(original, adjustments: selected)
+                let source = try await PhotoEditProcessor.shared.savedCopy(original, adjustments: selected,
+                                                                            reservation: library.reserveImport())
                 try Task.checkCancellation()
                 guard library.isUnlocked, phase == .active else { return }
                 let folder = library.folders.keys.sorted().first { library.folders[$0]?.contains(id) == true }

@@ -215,6 +215,10 @@ final class SampleLibrary {
         try await commit(newCatalog, adding: sources)
     }
 
+    func reserveImport() throws -> ImportReservation {
+        try ImportReservation(store: store, handle: handle, used: Set(media.keys))
+    }
+
     func importMedia(_ sources: [MediaSource], to folder: String?) async throws {
         guard !sources.isEmpty, folder.map({ folders[$0] != nil }) ?? true else { throw StoreError.corrupt }
         try await save(sources, in: Array(repeating: folder, count: sources.count), catalog: catalog)
@@ -246,17 +250,17 @@ final class SampleLibrary {
         var next = catalog
         var metadata = media
         var staged: [Int: MediaSource] = [:]
-        var id = 13
-        func stage(_ source: MediaSource) -> Int {
-            while metadata[id] != nil { id += 1 }
+        func stage(_ source: MediaSource) throws -> Int {
+            let id = source.reservedID
+            guard id > 12, metadata[id] == nil else { throw StoreError.corrupt }
             metadata[id] = source.metadata
             staged[id] = source
             return id
         }
         for (source, folder) in zip(sources, destinations) {
-            let primary = stage(source)
+            let primary = try stage(source)
             if let motion = source.motion {
-                let video = stage(motion)
+                let video = try stage(motion)
                 metadata[primary]?.motionID = video
             }
             next.samples.append(primary)

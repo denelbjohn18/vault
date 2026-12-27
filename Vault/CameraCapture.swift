@@ -58,26 +58,27 @@ enum CameraRecording: Sendable {
         self = .movie(file, type)
     }
 
-    @concurrent func stage() async throws -> MediaSource {
+    @concurrent func stage(reservation: ImportReservation? = nil) async throws -> MediaSource {
         let suffix = UUID().uuidString.prefix(8)
         switch self {
         case .photo(let image):
             try Task.checkCancellation()
             guard let bytes = image.jpegData(compressionQuality: 1) else { throw CameraError.failed }
             let metadata = MediaMetadata(name: "Photo-\(suffix).jpg", typeIdentifier: UTType.jpeg.identifier)
-            return try MediaStaging().copy(.legacy(bytes), metadata: metadata)
+            return try MediaStaging(reservation: reservation).copy(.legacy(bytes), metadata: metadata)
         case .movie(let file, let type):
             defer { try? file.close() }
             try Task.checkCancellation()
             guard let ext = type.preferredFilenameExtension else { throw CameraError.failed }
             let metadata = MediaMetadata(name: "Video-\(suffix).\(ext)", typeIdentifier: type.identifier)
-            return try MediaStaging().copy(.file(file), metadata: metadata)
+            return try MediaStaging(reservation: reservation).copy(.file(file), metadata: metadata)
         }
     }
 }
 
 struct CameraCapture: View {
     let isUnlocked: () -> Bool
+    let reserveImport: () throws -> ImportReservation
     let finish: (Result<MediaSource?, Error>) -> Void
     @State private var mode: CameraMode?
     @State private var work: Task<Void, Never>?
@@ -179,7 +180,7 @@ struct CameraCapture: View {
             work = Task {
                 defer { work = nil }
                 do {
-                    let source = try await recording.stage()
+                    let source = try await recording.stage(reservation: reserveImport())
                     try Task.checkCancellation()
                     guard isUnlocked(), !finished else { return }
                     if source.metadata.isVideo {

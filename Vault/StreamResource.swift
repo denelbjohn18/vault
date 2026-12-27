@@ -111,6 +111,18 @@ struct StreamResource: Codable, Equatable, Sendable {
         guard actual.finalize() == expected.finalize() else { throw StoreError.corrupt }
     }
 
+    // Review may have lasted minutes. Authenticate every chunk again before publication,
+    // including a length check for empty originals, without sealing the bytes a second time.
+    func verify(at url: URL, vault: UUID, id: Int, check: () throws -> Void) throws {
+        let file = try reader(url)
+        defer { try? file.close() }
+        for index in 0..<chunks {
+            try check()
+            try autoreleasepool { _ = try decrypt(file, vault: vault, id: id, index: index) }
+        }
+        try check()
+    }
+
     /// One request spans at most two authenticated chunks. No bytes escape on a partial failure.
     func read(from url: URL, vault: UUID, id: Int, range: Range<UInt64>,
               check: () throws -> Void) throws -> Data {

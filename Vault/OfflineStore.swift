@@ -552,12 +552,12 @@ actor OfflineStore {
             guard catalog.count <= LibraryCatalog.catalogLimit,
                   session.objects.count + adding.count + staged.count <= LibraryCatalog.resourceLimit
             else { throw StoreError.tooLarge }
-            // Review files already occupy their space. Recheck only the new vault files
-            // and replacement catalog before creating any pending objects.
+            // Review files already occupy their space. Allow for directory entries and
+            // pending markers, the replacement catalog and any bundled sample copies.
             if (!staged.isEmpty || !adding.isEmpty), let available = importSpace.available(files.root) {
                 let count = session.objects.count + adding.count + staged.count
                 var required = ImportSpace.slotBytes(catalogSize: catalog.count, resources: count)
-                for source in staged.values { required += try ImportSpace.fileBytes(source.length) }
+                required += UInt64(staged.count) * 1024
                 for url in adding.values {
                     guard url.isFileURL else { throw StoreError.corrupt }
                     if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
@@ -571,11 +571,12 @@ actor OfflineStore {
             for (id, source) in staged {
                 try check(handle)
                 guard next.objects[id] == nil else { throw StoreError.corrupt }
-                let input = ResourceInput.chunks(source.length, source.read)
-                next.objects[id] = try files.stage(vault: slot.id, id: id, input: input) {
+                try source.validateDestination(handle: handle, vault: slot.id, id: id)
+                try files.adopt(source, vault: slot.id, id: id) {
                     try progress(.chunk)
                     try check(handle)
                 }
+                next.objects[id] = source.object
                 try progress(.resourceVerified)
             }
             for id in adding.keys.sorted() {
@@ -592,6 +593,8 @@ actor OfflineStore {
                 try progress(.resourceVerified)
             }
             try commit(slot, next, session.master, handle) { _ in try progress(.catalogVerified) }
+            // Crash before this unlink is safe. TransferFolder also cleans up on relaunch.
+            for source in staged.values { _ = unlink(source.stagedURL.path) }
             return next.objects.mapValues(\.length)
         }
     }

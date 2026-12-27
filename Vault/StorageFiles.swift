@@ -130,6 +130,27 @@ struct StorageFiles {
         }, check: check)
     }
 
+    // Link the same protected file into the pending set. The review name stays valid
+    // through a failed commit, even if reconciliation removes the pending name on retry.
+    func adopt(_ source: MediaSource, vault: UUID, id: Int, check: () throws -> Void) throws {
+        try prepare(directory(vault))
+        let revision = source.object.revision
+        let destination = object(vault, revision)
+        let info = try source.stagedURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .linkCountKey])
+        guard info.isRegularFile == true, info.isSymbolicLink == false, info.linkCount == 1,
+              !FileManager.default.fileExists(atPath: destination.path)
+        else { throw StoreError.corrupt }
+        try check()
+        let pending = marker(vault, revision)
+        try write(Data(), to: pending)
+        guard link(source.stagedURL.path, destination.path) == 0 else {
+            try removeFile(pending)
+            throw StoreError.unavailable
+        }
+        try protect(destination)
+        try source.object.verify(at: destination, vault: vault, id: id, check: check)
+    }
+
     // Before committing a purge, mark each old revision just like a staged import.
     // A crash on either side of the rename leaves the published slot in charge.
     func markForRemoval(_ vault: UUID, revisions: Set<UUID>, check: () throws -> Void) throws {
