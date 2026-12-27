@@ -95,7 +95,7 @@ struct LibraryRoot: View {
             .padding(4)
             .background(Color.white.opacity(opaqueDock ? 1 : 0.85), in: Capsule())
             .background(.thinMaterial, in: Capsule())
-            if tab == .files {
+            if tab == .files && !library.samples.isEmpty {
                 Button { importing = true } label: {
                     Image("icon-plus").resizable().frame(width: 26, height: 26)
                         .foregroundStyle(.white)

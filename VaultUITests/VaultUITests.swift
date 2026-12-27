@@ -62,6 +62,90 @@ final class VaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Poppy field"].exists)
     }
 
+    func testFilesAndFolders() {
+        beginSetup()
+        openFirstImport()
+        tap("import.photos")
+        for id in [12, 1, 2, 3, 4, 5, 6, 7, 8, 9] { tap("import.sample.\(id)") }
+        tap("import.review")
+        finishFirstImport()
+        XCTAssertFalse(app.buttons["Audio"].exists || app.buttons["Other"].exists || app.buttons["Favorites"].exists)
+        tap("Videos")
+        XCTAssertTrue(app.buttons["files.item.3"].exists)
+        XCTAssertFalse(app.buttons["files.item.10"].exists)
+        tap("All")
+        tap("Poppy field")
+        tap("Favorite")
+        tap("Back")
+        XCTAssertTrue(app.buttons["Favorites"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture("Files")
+        tap("Folders")
+        XCTAssertTrue(app.buttons["New folder"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        capture("Empty")
+        tap("Files")
+
+        func create(_ name: String) {
+            tap("New folder")
+            let field = app.textFields["Folder name"]
+            XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            field.tap()
+            field.typeText(name)
+            tap("Create folder")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 6))
+        }
+
+        for (name, pair) in [("City walks", [11, 4]), ("Beach days", [5, 3]), ("Gardens", [10, 2]),
+                             ("Out at sea", [1, 8]), ("Sunsets", [12, 9]), ("Weekends", [6, 7])] {
+            tap("Select")
+            XCTAssertTrue(app.buttons["Select all"].wait(for: \.isHittable, toEqual: true, timeout: 6))
+            for id in pair {
+                let visible = app.buttons.matching(identifier: "files.item.\(id)").allElementsBoundByIndex.filter(\.isHittable)
+                XCTAssertEqual(visible.count, 1)
+                visible.first?.tap()
+            }
+            tap("Move to folder")
+            create(name)
+            tap(name)
+            XCTAssertTrue(app.buttons["Select"].wait(for: \.isHittable, toEqual: true, timeout: 6))
+        }
+        tap("Folders")
+        XCTAssertTrue(app.buttons["Weekends"].wait(for: \.isHittable, toEqual: true, timeout: 6))
+        capture("Folders")
+        tap("Options for Gardens")
+        tap("Rename")
+        let field = app.textFields["Folder name"]
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        field.tap()
+        field.typeText(" abroad")
+        tap("Rename folder")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 6))
+        tap("Gardens abroad")
+        XCTAssertTrue(app.buttons["folder.item.10"].waitForExistence(timeout: 5))
+        tap("Back")
+        tap("Options for Gardens abroad")
+        tap("Delete folder")
+        app.alerts.buttons["Cancel"].tap()
+        tap("Options for Gardens abroad")
+        tap("Delete folder")
+        app.alerts.buttons["Delete folder"].tap()
+        XCTAssertTrue(app.buttons["Gardens abroad"].waitForNonExistence(timeout: 5))
+        create("Sketches")
+        let search = app.textFields["Search folders"]
+        XCTAssertFalse(search.exists)
+        create("Notes")
+        XCTAssertTrue(search.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        search.tap()
+        search.typeText("city\n")
+        XCTAssertTrue(app.buttons["City walks"].exists)
+        XCTAssertFalse(app.buttons["Notes"].exists)
+        tap("Clear search")
+        XCTAssertTrue(app.buttons["Notes"].waitForExistence(timeout: 5))
+        tap("Files")
+        expectText("12 items")
+        tap("Favorites")
+        XCTAssertTrue(app.buttons["files.item.10"].exists)
+    }
+
     func testDirectLockAcrossLibraryAndFolders() {
         beginSetup()
         reviewFirstImport()
@@ -633,6 +717,9 @@ final class VaultUITests: XCTestCase {
         tap("trash.purge")
         tap("Delete permanently")
         expectText("your files.")
+        XCTAssertFalse(app.buttons["Select"].exists || app.buttons["Search"].exists)
+        XCTAssertTrue(app.buttons["Add files"].exists)
+        XCTAssertFalse(app.buttons["Add items"].exists)
         tap("Trash")
         expectText("Trash is empty.")
         tap("Back")

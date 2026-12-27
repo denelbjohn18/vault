@@ -34,9 +34,13 @@ Imagine keeping surprise birthday plans in one library and a travel journal in a
 3. Tap **Add your first items**. Choose **Bundled samples** and pick two photos. Tap the heart on one photo and put it in a folder.
 4. Tap **Lock now**. Draw your pattern again. Your folder and favorite should be right where you left them.
 
+## Organize files
+
+In **Files**, tap **Select**, choose items, then tap **Move to folder**. Choose a folder or create one. In **Folders**, use the menu on a folder to rename or delete it. Deleting a folder removes its subfolders too. Files stay in the vault, and items in Trash stay there.
+
 ## Recover a deleted item
 
-Open an item and choose **Delete**, or use **Select** for several items. Confirm **Move to Trash**. To undo it, open **Files → Trash**, select the items and tap **Restore**. They return to their original folders with their favorites intact.
+Open an item and choose **Delete**, or use **Select** for several items. Confirm **Move to Trash**. To undo it, open **Files → Trash**, select the items and tap **Restore**. Favorites are preserved. Items return to their original folders if those folders still exist.
 
 Trash stays encrypted and counts toward the 10,000-item limit. A Live Photo counts once. **Delete forever** removes both the photo and its motion from this vault after confirmation. Vault leaves the sources in Photos or Files, earlier backups and exported copies alone.
 

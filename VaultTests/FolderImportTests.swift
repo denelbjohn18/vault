@@ -11,6 +11,43 @@ struct FolderImportTests {
         return url
     }
 
+    @Test func folderChangesPreserveFilesTrashAndUnrelatedSlashNames() throws {
+        var catalog = LibraryCatalog(samples: [1, 2, 3, 4], favorites: [1, 4],
+                                     folders: ["Trip": [1], "Trip/Day": [2], "Trip/Day/Empty": [], "Trip/Old": [3]],
+                                     folderParents: ["Trip/Day": "Trip", "Trip/Day/Empty": "Trip/Day"], trash: [2])
+        let original = catalog
+        catalog = try catalog.editingFolder("Trip", name: "  Holiday  ")
+        #expect(catalog.folders["Trip/Old"] == [3])
+        #expect(catalog.folders["Holiday/Day"] == [2])
+        #expect(catalog.folderParents?["Holiday/Day/Empty"] == "Holiday/Day")
+        catalog = try catalog.editingFolder("Holiday/Day", name: "Evening")
+        #expect(catalog.children(of: "Holiday") == ["Holiday/Evening"])
+        #expect(catalog.folders["Holiday/Evening/Empty"] == [])
+        try catalog.validate(resourceIDs: [1, 2, 3, 4])
+        catalog.removeFolder("Holiday")
+        try catalog.validate(resourceIDs: [1, 2, 3, 4])
+        #expect(catalog.folders == ["Trip/Old": [3]])
+        #expect(catalog.folderParents == nil)
+        #expect(catalog.samples == original.samples)
+        #expect(catalog.trash == original.trash)
+        #expect(catalog.favorites == original.favorites)
+    }
+
+    @Test func rejectsInvalidFolderEditsBeforeChangingAnyKeys() throws {
+        let catalog = LibraryCatalog(folders: ["Trip": [], "Trip/Day": [], "New/Day": []],
+                                     folderParents: ["Trip/Day": "Trip"])
+        for name in [" ", "TRIP", "bad/name", "two\nlines"] {
+            #expect(throws: LibraryCatalog.FolderNameError.self) { try catalog.editingFolder(nil, name: name) }
+        }
+        #expect(throws: LibraryCatalog.FolderNameError.duplicate) { try catalog.editingFolder("Trip", name: "new") }
+        #expect(throws: LibraryCatalog.FolderNameError.tooLong) {
+            try catalog.editingFolder("Trip", name: String(repeating: "a", count: LibraryCatalog.folderNameLimit))
+        }
+        let renamed = try catalog.editingFolder("Trip", name: "TRIP")
+        #expect(renamed.children(of: "TRIP") == ["TRIP/Day"])
+        #expect(catalog.children(of: "Trip") == ["Trip/Day"])
+    }
+
     @Test func preservesParentsHiddenFilesAndEmptyFolders() async throws {
         let temp = try TransferFolder()
         let root = try directory(temp.url.appending(path: "Trip"))

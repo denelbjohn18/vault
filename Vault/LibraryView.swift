@@ -22,8 +22,6 @@ struct LibraryView: View {
     @State private var filter = "All"
     @State private var query = ""
     @State private var selection: Set<Int> = []
-    @State private var creatingFolder = false
-    @State private var folderName = ""
     @Namespace private var photoTransition
     @State private var currentPhoto: PhotoGridLocation?
     @State private var viewerIndex = 0
@@ -51,8 +49,6 @@ struct LibraryView: View {
         }
         .onChange(of: tab) { _, _ in
             filter = "All"
-            creatingFolder = false
-            folderName = ""
         }
         .accessibilityHidden(cover != nil)
         // Register these dependencies before presentation so its initial zoom source is never stale.
@@ -72,8 +68,6 @@ struct LibraryView: View {
         path = []
         selection = []
         query = ""
-        creatingFolder = false
-        folderName = ""
         viewerIsZoomed = false
         scrollToPhoto = nil
     }
@@ -123,22 +117,12 @@ struct LibraryView: View {
 
     private func files(in folder: String? = nil) -> some View {
         let source = folder.map { contents(of: $0) } ?? samples
-        let favorites = library.favorites
-        let visible = source.filter { id in
-            switch filter {
-            case "Photos": library.media[id]?.isImage ?? (id != 3)
-            case "Videos": library.media[id]?.isVideo ?? (id == 3)
-            case "Audio": library.media[id]?.isAudio == true
-            case "Other": library.media[id].map { !$0.isImage && !$0.isVideo && !$0.isAudio } ?? false
-            case "Favorites": favorites.contains(id)
-            case "Unavailable": library.hasUnavailablePart(id)
-            default: true
-            }
-        }
+        let groups = FileGroups(ids: source, library: library)
+        let active = groups.filters.contains(filter) ? filter : "All"
+        let visible = groups.items[active] ?? source
+        let title = folder.map(library.catalog.folderLabel) ?? "your files."
         let children = folder.map { library.catalog.children(of: $0) } ?? []
         let origin: PhotoGridOrigin = folder.map(PhotoGridOrigin.folder) ?? .library
-        let categories = ["All", "Photos", "Videos", "Favorites", "Other", "Audio"] +
-            (library.unavailable.isEmpty ? [] : ["Unavailable"])
         return VStack(spacing: 0) {
             VaultToolbar {
                 if folder != nil {
@@ -152,19 +136,21 @@ struct LibraryView: View {
                     .accessibilityValue(library.trash.count == 1 ? "1 item" : "\(library.trash.count) items")
                 }
                 if verticalSize == .compact {
-                    Text(folder ?? "your files.").font(.dm(18, .bold)).lineLimit(1)
+                    Text(title).font(.dm(18, .bold)).lineLimit(1)
                         .truncationMode(.middle).accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 0)
-                chip("Select", size: 15) {
-                    selection = []
-                    open(.select(visible))
+                if !visible.isEmpty {
+                    chip("Select", size: 15) {
+                        selection = []
+                        open(.select(visible))
+                    }
                 }
-                .disabled(visible.isEmpty)
-                .opacity(visible.isEmpty ? 0.35 : 1)
-                RoundButton(name: "Search", icon: "magnifying-glass") {
-                    query = ""
-                    open(.search)
+                if !samples.isEmpty {
+                    RoundButton(name: "Search", icon: "magnifying-glass") {
+                        query = ""
+                        open(.search)
+                    }
                 }
                 lockButton
             }
@@ -172,31 +158,36 @@ struct LibraryView: View {
                             registry: photoGridRegistry) {
                 libraryPage(bottom: folder == nil ? 124 : 40) {
                     if verticalSize != .compact {
-                        let count = visible.count == 1 ? "1 item" : "\(visible.count) items"
-                        heading(folder ?? "your files.", subtitle: "\(count) · Only in this vault.")
+                        LibraryHeading(title: title, count: visible.count, noun: "item")
                     }
-                    chips(categories, active: filter) { filter = $0 }.padding(.bottom, 14)
+                    if !groups.filters.isEmpty {
+                        chips(groups.filters, active: active) { filter = $0 }.padding(.bottom, 14)
+                    }
                     if !children.isEmpty {
-                        folderGrid(children, moving: false, parent: folder).padding(.bottom, 12)
+                        FolderGrid(library: library, names: children, lock: lock) { child in
+                            filter = "All"
+                            open(.folder(child))
+                        }
+                        .padding(.bottom, 12)
                     }
                     grid(visible, scope: visible, origin: origin)
                     if visible.isEmpty && children.isEmpty {
-                        VStack(spacing: 12) {
-                            Illustration(name: "file-search")
-                            if filter != "All" {
-                                Text("No matching files.")
-                                Button("Show all files") { filter = "All" }
-                                    .buttonStyle(VaultActionStyle(narrow: true, light: true))
-                            } else if folder != nil {
-                                Text("No files yet. Select items in Files and choose Move to folder.")
-                            } else {
-                                Button("Add files", action: add).buttonStyle(VaultActionStyle(narrow: true))
-                            }
+                        Spacer(minLength: 24)
+                        if folder != nil {
+                            FolderPlaceholder().frame(width: 150, height: 118)
+                            Text("No files yet. Select items in Files and choose Move to folder.")
+                                .font(.dm(15)).multilineTextAlignment(.center).padding(.top, 18)
+                        } else {
+                            Illustration(name: "first-import", height: 186)
+                            Button("Add files", action: add).buttonStyle(VaultActionStyle(narrow: true)).padding(.top, 16)
                         }
-                        .font(.dm(14)).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        Spacer(minLength: 30)
                     }
                 }
             }
+        }
+        .onChange(of: groups.filters) { _, options in
+            if !options.contains(filter) { filter = "All" }
         }
         .background(Color.appCanvas.ignoresSafeArea())
     }
@@ -335,93 +326,55 @@ struct LibraryView: View {
     }
 
     private func folderList(moving: Bool) -> some View {
-        let name = folderName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let duplicate = folders.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
-        let full = folders.count >= LibraryCatalog.folderLimit
-        let tooLong = name.utf8.count > LibraryCatalog.folderNameLimit
-        let disabled = name.isEmpty || duplicate || full || tooLong
-        return VStack(spacing: 0) {
-            VaultToolbar {
-                if moving { RoundButton(name: "Back", icon: "caret-left", action: back) }
-                Spacer()
-                RoundButton(name: "New folder", icon: "folder-plus") {
-                    folderName = ""
-                    creatingFolder.toggle()
+        FolderBrowser(library: library, moving: moving, back: back, lock: lock) { title in
+            if moving {
+                let selected = selection
+                Task {
+                    if await library.change({ catalog in
+                        catalog.folders = catalog.folders.mapValues { $0.filter { !selected.contains($0) } }
+                        catalog.folders[title, default: []] += catalog.activeItems.filter(selected.contains)
+                    }) { cover = nil }
                 }
-                lockButton
-            }
-            libraryPage(bottom: moving ? 40 : 126) {
-                heading(moving ? "move to." : "folders.", subtitle: "Folders in this vault.", face: "curious")
-                if creatingFolder {
-                    HStack {
-                        TextField("Folder name", text: $folderName)
-                            .padding(.horizontal, 16).frame(minHeight: 52).background(.white, in: Capsule())
-                        Button {
-                            Task {
-                                if await library.change({ $0.folders[name] = [] }) {
-                                    creatingFolder = false
-                                    folderName = ""
-                                }
-                            }
-                        } label: {
-                            icon("check").foregroundStyle(.white)
-                                .frame(width: 44, height: 44).background(Color.ink, in: Circle())
-                        }
-                        .accessibilityLabel("Create folder").disabled(disabled)
-                        .opacity(disabled ? 0.35 : 1)
-                    }
-                    .padding(.bottom, 16)
-                    if full || tooLong || duplicate {
-                        Text(full ? "This vault has reached its folder limit." : tooLong ? "Choose a shorter name." : "Choose a new folder name.").font(.dm(13)).padding(.bottom, 8)
-                    }
-                } else if folders.isEmpty {
-                    Text("Tap the folder button above to create your first folder.")
-                        .font(.dm(14)).foregroundStyle(Color.secondaryInk)
-                }
-                folderGrid(moving ? folders.keys.sorted() : library.catalog.children(of: nil), moving: moving)
+            } else {
+                filter = "All"
+                open(.folder(title))
             }
         }
-        .background(Color.appCanvas.ignoresSafeArea())
     }
+}
 
-    private func folderGrid(_ names: [String], moving: Bool, parent: String? = nil) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 11) {
-            ForEach(names, id: \.self) { title in
-                let files = contents(of: title)
-                let count = library.catalog.children(of: title).count
-                let label = parent.map { String(decoding: title.utf8.dropFirst($0.utf8.count + 1), as: UTF8.self) } ?? title
-                Button {
-                    if moving {
-                        var updated = folders.mapValues { $0.filter { !selection.contains($0) } }
-                        updated[title, default: []] += samples.filter(selection.contains)
-                        assert(selection.isSubset(of: Set(updated[title] ?? [])))
-                        Task {
-                            if await library.change({ $0.folders = updated }) { cover = nil }
-                        }
-                    } else {
-                        filter = "All"
-                        open(.folder(title))
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Color.clear.aspectRatio(1.34, contentMode: .fit).overlay {
-                            if library.catalog.hideCovers != true, let first = files.first {
-                                MediaPreview(library: library, id: first, mode: .fill).id(first)
-                            } else {
-                                Image("scene-file-search").resizable().scaledToFit()
-                            }
-                        }.clipped().accessibilityHidden(true)
-                        Text(label).font(.dm(15, .semibold)).lineLimit(2)
-                            .padding(.horizontal, 13).padding(.top, 8)
-                        Text((files.count == 1 ? "1 item" : "\(files.count) items") +
-                             (count == 0 ? "" : count == 1 ? " · 1 folder" : " · \(count) folders"))
-                            .font(.dm(12)).foregroundStyle(Color.secondaryInk)
-                            .padding(.horizontal, 13).padding(.top, 2).padding(.bottom, 13)
-                    }
-                    .background(.white).clipShape(.rect(cornerRadius: 19))
+@MainActor
+private struct FileGroups {
+    var items: [String: [Int]] = [:]
+    let filters: [String]
+
+    init(ids: [Int], library: SampleLibrary) {
+        let media = library.media
+        let favorites = library.favorites
+        let checkAvailability = !library.unavailable.isEmpty
+        var kinds: [String: String] = [:]
+        for id in ids {
+            let kind: String
+            if let info = media[id] {
+                if let cached = kinds[info.typeIdentifier] {
+                    kind = cached
+                } else {
+                    kind = info.isImage ? "Photos" : info.isVideo ? "Videos" : info.isAudio ? "Audio" : "Other"
+                    kinds[info.typeIdentifier] = kind
                 }
+            } else {
+                kind = id == 3 ? "Videos" : "Photos"
             }
+            items[kind, default: []].append(id)
+            if favorites.contains(id) { items["Favorites", default: []].append(id) }
+            if checkAvailability && library.hasUnavailablePart(id) { items["Unavailable", default: []].append(id) }
         }
+        let indexed = items
+        let available = ["Photos", "Videos", "Favorites", "Audio", "Other", "Unavailable"].filter {
+            guard let matching = indexed[$0] else { return false }
+            return matching.count < ids.count || $0 == "Unavailable" || $0 == "Favorites"
+        }
+        filters = available.isEmpty ? [] : ["All"] + available
     }
 }
 
