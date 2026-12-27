@@ -10,9 +10,9 @@ Vault’s original software code is available under the [Apache License 2.0](LIC
 
 You may use the code in a free or paid product under the license. For your own release, choose a distinct name and replace the Vault branding with your own. Check these locations first.
 
-- [App icon](Vault/Assets.xcassets/AppIcon.appiconset) and [icon design files](docs/design/vault-ui/assets/app-icon)
-- [Mascot artwork](docs/design/vault-ui/assets/mascot) and the `face-*`, `scene-*` and `toast-*` images in the [app assets](Vault/Assets.xcassets)
-- Screenshots, previews and marketing material that reproduce these designs
+- The [app icon](Vault/Assets.xcassets/AppIcon.appiconset)
+- The `face-*`, `scene-*` and `toast-*` mascot images in the [asset catalog](Vault/Assets.xcassets)
+- [Screenshots](docs/screenshots), previews and marketing material that reproduce these designs
 
 You may identify Vault as the origin of the code and retain required attribution. Do not imply that your release is official or endorsed. For use of the branding beyond what applicable law or an existing license permits, obtain separate permission from the rights holders.
 

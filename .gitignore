@@ -20,3 +20,4 @@ PrivateFixtures/
 VaultData/
 *.vaultbackup
 *.xcappdata/
+/docs/local-archive/

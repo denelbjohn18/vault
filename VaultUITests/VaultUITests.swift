@@ -889,7 +889,7 @@ final class VaultUITests: XCTestCase {
     #endif
 
     #if VAULT_SCALE_REHEARSAL && targetEnvironment(simulator)
-    // Use a fresh simulator with the synthetic Trip folder described in offline-release.md.
+    // Use a fresh simulator with the synthetic Trip folder described in CONTRIBUTING.md.
     func testLargeLibraryThroughFiles() {
         chooseLocalTripFolder()
         let commit = app.buttons["import.commit"]

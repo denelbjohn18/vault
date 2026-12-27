@@ -1,27 +1,37 @@
 # Contributing to Vault
 
-Thanks for helping make Vault easier to use and more dependable. Small, focused improvements are welcome. Vault is still in development; use sample files and keep important originals elsewhere.
+Use [GitHub issues](https://github.com/denelbjohn18/vault/issues) for bugs and feature requests. Check for existing reports first. Discuss changes to the storage format, permissions, dependencies or network access before starting work.
 
-## Start here
+**Report security or privacy concerns [privately](SECURITY.md).** Use disposable data throughout development. Keep private media, patterns, recovery words, backups, signing files, device identifiers and raw logs out of issues and commits.
 
-- For a normal bug or a suggestion, open a GitHub issue. Describe the problem in plain language and check whether someone has already reported it.
-- For a security or privacy concern, follow [SECURITY.md](SECURITY.md) and contact **vault@denelbjohn.in** privately.
-- Discuss substantial feature or storage-format changes before implementing them. The [build plan](docs/build-plan.md) and [requirements](docs/backlog.md) explain the current scope.
+## Run the project
 
-## Work on a change
+Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode on a Mac. Choose the **Vault** scheme and an iPhone or iPad simulator. Press **⌘R** to run the app and **⌘U** to run the tests. Use **Bundled samples** in the import screen to try the library without personal files.
 
-1. Fork the repository and create a branch for one change.
-2. Open `Vault.xcodeproj` in Xcode, select the Vault scheme and an iPhone or iPad simulator, then press **⌘R**. A Mac is needed to build the native app.
-3. Make the smallest complete change that solves the problem. Keep unrelated formatting and generated files out of the pull request.
-4. Run the relevant existing tests with **⌘U**. For changes to packaging or disclosures, also run `python3 -B scripts/test_release.py`. Record anything you could not test. A simulator does not replace physical-device testing.
-5. Open a pull request explaining the problem, the resulting behavior and how you checked it. For interface changes, include screenshots made with disposable sample data.
+| Area | Start here |
+| --- | --- |
+| Setup, unlocking and session state | [VaultSession](Vault/VaultSession.swift) and [PatternView](Vault/PatternView.swift) |
+| Encryption, storage and recovery | [VaultCrypto](Vault/VaultCrypto.swift), [OfflineStore](Vault/OfflineStore.swift) and [RecoveryWords](Vault/RecoveryWords.swift) |
+| Import and browsing | [SampleImportView](Vault/SampleImportView.swift), [LibraryView](Vault/LibraryView.swift) and [MediaViewer](Vault/MediaViewer.swift) |
+| Backups and exports | [BackupArchive](Vault/BackupArchive.swift), [StreamingBackup](Vault/StreamingBackup.swift) and [ExportReview](Vault/ExportReview.swift) |
 
-Keep credentials, signing profiles, device identifiers, real media, vault files, recovery words and raw device logs out of commits, screenshots and public reports. Do not add analytics, external services or new dependencies without discussing their purpose and privacy impact.
+## Check your change
 
-## Permissions and credit
+- Add a regression test in [VaultTests](VaultTests) or [VaultUITests](VaultUITests) when fixing a bug.
+- For changes to packaging or disclosures, run `python3 -B scripts/test_release.py`. To inspect a local device archive, run `python3 -B scripts/check-release.py /path/to/Vault.xcarchive`.
+- For changes to storage or recovery, round-trip a sample library through a backup. Check the originals, folders and favorites after restoring.
 
-Submit only work you have permission to contribute. Original code intentionally submitted for inclusion is contributed under Apache 2.0, as described in section 5 of [LICENSE](LICENSE), unless explicitly stated otherwise. Credit third-party work and include its license. You keep your copyright; contributing does not transfer ownership.
+<details>
+<summary>Optional 10,000-file import test</summary>
 
-The [license scope](docs/legal/notices.md) separates code from reserved branding and other non-code material. For artwork, sample media or documentation contributions, state the proposed license or permission in the pull request so it can be agreed before merging. Do not assume that the code license grants use of the Vault name or characters in your own released app; see [BRANDING.md](BRANDING.md).
+Use a fresh English-language iPhone simulator. Under **On My iPhone**, make a folder named `Trip` containing `Batch-00` through `Batch-99`. Give each batch 100 consecutive UTF-8 text files, from `Entry-0000.txt` to `Entry-9999.txt` overall. The contents of the last file must be exactly `Synthetic entry 9999`.
 
-Be respectful, explain disagreements and keep discussion about the work. The maintainer may request changes or decline a contribution. There is no promised review or release date.
+Enable `VAULT_SCALE_REHEARSAL` for the UI test build and run `testLargeLibraryThroughFiles`. The test imports the folder, searches for the last file, reopens the vault and checks its item count.
+
+</details>
+
+## Submit a pull request
+
+Work on a branch in your fork. Keep the change focused. Describe the user-visible result, the tests you ran, which simulator or device you used and any gaps in testing. For UI changes, include screenshots using only sample data.
+
+Submit only work you have permission to contribute. Unless you explicitly state otherwise, original code intentionally submitted for inclusion is contributed under section 5 of the [Apache License 2.0](LICENSE). You keep your copyright. Include licenses for third-party work and state the proposed permissions for documentation, artwork or sample media. See the [license scope](docs/legal/notices.md) and [branding policy](BRANDING.md).
