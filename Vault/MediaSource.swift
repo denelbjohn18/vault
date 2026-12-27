@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 struct MediaMetadata: Codable, Equatable, Sendable {
@@ -62,13 +63,15 @@ final class MediaSource: Sendable {
     var length: UInt64 { object.length }
 
     fileprivate init(folder: TransferFolder, metadata: MediaMetadata, input: ResourceInput,
+                     reserve: (UInt64) throws -> Void,
                      check: @Sendable () throws -> Void) throws {
         motion = nil
         self.folder = folder
         self.metadata = metadata
         let owner = UUID()
         self.owner = owner
-        object = try StreamResource(vault: owner, id: 0, source: input, destination: { revision in
+        object = try StreamResource(vault: owner, id: 0, source: input, destination: { revision, length in
+            try reserve(length)
             let target = folder.url.appending(path: revision.uuidString)
             try Data().write(to: target, options: [.completeFileProtection, .withoutOverwriting])
             return target
@@ -109,8 +112,30 @@ final class MediaSource: Sendable {
 
 final class MediaStaging: Sendable {
     private let folder: TransferFolder
+    private let remaining: OSAllocatedUnfairLock<UInt64?>
 
-    init() throws { folder = try TransferFolder() }
+    // The review copy stays on disk until the vault copy is committed. Budget both
+    // from one capacity reading per selection, including parts supplied by Photos later.
+    init(space: ImportSpace? = .device, batchBytes: UInt64 = 0) throws {
+        folder = try TransferFolder()
+        var budget: UInt64?
+        if let available = space?.available(folder.url) {
+            let overhead = ImportSpace.slotBytes(catalogSize: 0, resources: 0)
+            guard available >= overhead, (available - overhead) / 2 >= batchBytes
+            else { throw InsufficientImportSpace() }
+            budget = (available - overhead) / 2
+        }
+        remaining = OSAllocatedUnfairLock(initialState: budget)
+    }
+
+    private func reserve(_ length: UInt64) throws {
+        let bytes = try ImportSpace.fileBytes(length)
+        try remaining.withLock { budget in
+            guard let available = budget else { return }
+            guard available >= bytes else { throw InsufficientImportSpace() }
+            budget = available - bytes
+        }
+    }
 
     @concurrent func copyFile(_ url: URL) async throws -> MediaSource {
         guard url.isFileURL else { throw StoreError.unavailable }
@@ -164,6 +189,6 @@ final class MediaStaging: Sendable {
               check: @Sendable () throws -> Void = { try Task.checkCancellation() }) throws -> MediaSource {
         guard metadata.valid, metadata.motionID == nil else { throw StoreError.unavailable }
         try check()
-        return try MediaSource(folder: folder, metadata: metadata, input: input, check: check)
+        return try MediaSource(folder: folder, metadata: metadata, input: input, reserve: reserve, check: check)
     }
 }

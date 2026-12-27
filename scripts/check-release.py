@@ -139,7 +139,8 @@ def check(archive, development_signed=False, require_final=False):
 
     reasons = {entry["NSPrivacyAccessedAPIType"]: entry["NSPrivacyAccessedAPITypeReasons"]
                for entry in privacy["NSPrivacyAccessedAPITypes"]}
-    expected = {"NSPrivacyAccessedAPICategoryFileTimestamp": ["3B52.1"],
+    expected = {"NSPrivacyAccessedAPICategoryDiskSpace": ["E174.1"],
+                "NSPrivacyAccessedAPICategoryFileTimestamp": ["3B52.1"],
                 "NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"]}
     require(len(reasons) == len(privacy["NSPrivacyAccessedAPITypes"]) and reasons == expected,
             "review the purposes of the required-reason APIs")

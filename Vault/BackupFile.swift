@@ -159,7 +159,8 @@ struct BackupFile: Transferable, Sendable {
         try Task.checkCancellation()
         guard let input else { return .empty }
         // Encrypted scratch storage has no slot, persistent key or link to the active library.
-        let restored = try MediaStaging().copy(input, metadata: MediaMetadata(name: "Sample", typeIdentifier: UTType.data.identifier))
+        let staging = try MediaStaging(space: nil) // Rehearsal never creates a second vault copy.
+        let restored = try staging.copy(input, metadata: MediaMetadata(name: "Sample", typeIdentifier: UTType.data.identifier))
         var offset: UInt64 = 0
         repeat {
             try Task.checkCancellation()

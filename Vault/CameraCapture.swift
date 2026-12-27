@@ -198,7 +198,7 @@ struct CameraCapture: View {
                         complete(.success(source))
                     }
                 } catch {
-                    if !Task.isCancelled { complete(.failure(CameraError.failed)) }
+                    if !Task.isCancelled { complete(.failure(error is InsufficientImportSpace ? error : CameraError.failed)) }
                 }
             }
         }

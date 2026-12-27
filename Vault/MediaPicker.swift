@@ -44,7 +44,7 @@ enum MediaSelection {
             guard !providers.isEmpty else { return [] }
             guard providers.count <= limit
             else { throw StoreError.tooLarge }
-            let staging = try MediaStaging()
+            let staging = try await Self.photoStaging()
             var sources = [MediaSource]()
             for provider in providers {
                 try Task.checkCancellation()
@@ -58,6 +58,10 @@ enum MediaSelection {
             guard urls.count <= limit else { throw StoreError.tooLarge }
             return try await Self.prepareFiles(urls)
         }
+    }
+
+    @concurrent private static func photoStaging() async throws -> MediaStaging {
+        try MediaStaging()
     }
 
     @concurrent private static func prepareFiles(_ urls: [URL]) async throws -> [MediaSource] {

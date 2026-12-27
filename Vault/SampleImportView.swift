@@ -97,7 +97,9 @@ struct SampleImportView: View {
                 step = .review
             } catch {
                 guard !Task.isCancelled else { return }
-                if case StoreError.tooLarge = error {
+                if error is InsufficientImportSpace {
+                    failure = "Not enough space on this device. Free up space or choose fewer items. Nothing was added."
+                } else if case StoreError.tooLarge = error {
                     let size = StreamResource.maxLength >> 30
                     let limits = switch origin {
                     case .folder: "Choose fewer folders or shorter paths. A vault holds up to \(LibraryCatalog.folderLimit) folders."
@@ -141,7 +143,9 @@ struct SampleImportView: View {
                 step = .saved(total)
             } catch {
                 if Task.isCancelled { cancel() }
-                else { failure = "Check free space and retry. Canceling discards unsaved captures." }
+                else if error is InsufficientImportSpace {
+                    failure = error.localizedDescription + (source == .camera ? " Canceling discards unsaved captures." : "")
+                } else { failure = "Check free space and retry. Canceling discards unsaved captures." }
             }
         }
     }

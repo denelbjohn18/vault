@@ -19,8 +19,16 @@ struct StreamResource: Codable, Equatable, Sendable {
     }
 
     var valid: Bool { length <= Self.maxLength && key.count == 32 }
-    private var chunks: UInt64 { length == 0 ? 0 : (length - 1) / UInt64(Self.chunkSize) + 1 }
-    private var physicalLength: UInt64 { length + chunks * UInt64(Self.tagSize) }
+    private static func chunkCount(_ length: UInt64) -> UInt64 {
+        length == 0 ? 0 : (length - 1) / UInt64(chunkSize) + 1
+    }
+
+    static func storedLength(_ length: UInt64) -> UInt64 {
+        length + chunkCount(length) * UInt64(tagSize)
+    }
+
+    private var chunks: UInt64 { Self.chunkCount(length) }
+    private var physicalLength: UInt64 { Self.storedLength(length) }
 
     private func size(of index: UInt64) -> Int {
         Int(min(UInt64(Self.chunkSize), length - index * UInt64(Self.chunkSize)))
@@ -46,10 +54,10 @@ struct StreamResource: Codable, Equatable, Sendable {
     }
 
     // Only initialization can seal bytes. A decoded or previously staged key is read-only.
-    init(vault: UUID, id: Int, source: ResourceInput, destination: (UUID) throws -> URL,
+    init(vault: UUID, id: Int, source: ResourceInput, destination: (UUID, UInt64) throws -> URL,
          check: () throws -> Void) throws {
         try self.init(length: source.length)
-        let destination = try destination(revision)
+        let destination = try destination(revision, length)
         let output = try FileHandle(forWritingTo: destination)
         defer { try? output.close() }
         let symmetricKey = SymmetricKey(data: key)

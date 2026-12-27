@@ -160,9 +160,12 @@ actor OfflineStore {
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let files: StorageFiles
     private let salt: InstallationSalt
+    private let importSpace: ImportSpace
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "OfflineVaults"),
-         service: String = "com.vault.offline.v1") {
+         service: String = "com.vault.offline.v1",
+         importSpace: ImportSpace = .device) {
+        self.importSpace = importSpace
         files = StorageFiles(root: root)
         salt = InstallationSalt(service: service)
     }
@@ -257,6 +260,7 @@ actor OfflineStore {
         do { return try files.exclusive(work) }
         catch let error as StoreError { throw error }
         catch let error as BackupError { throw error }
+        catch let error as InsufficientImportSpace { throw error }
         catch { throw StoreError.unavailable }
     }
 
@@ -519,6 +523,20 @@ actor OfflineStore {
             guard catalog.count <= LibraryCatalog.catalogLimit,
                   session.objects.count + adding.count + staged.count <= LibraryCatalog.resourceLimit
             else { throw StoreError.tooLarge }
+            // Review files already occupy their space. Recheck only the new vault files
+            // and replacement catalog before creating any pending objects.
+            if (!staged.isEmpty || !adding.isEmpty), let available = importSpace.available(files.root) {
+                let count = session.objects.count + adding.count + staged.count
+                var required = ImportSpace.slotBytes(catalogSize: catalog.count, resources: count)
+                for source in staged.values { required += try ImportSpace.fileBytes(source.length) }
+                for url in adding.values {
+                    guard url.isFileURL else { throw StoreError.corrupt }
+                    if let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize {
+                        required += try ImportSpace.fileBytes(UInt64(size))
+                    }
+                }
+                guard available >= required else { throw InsufficientImportSpace() }
+            }
             var next = Snapshot(catalog: catalog, objects: session.objects)
             try prepare(&next, vault: session.id, handle: handle)
             for (id, source) in staged {

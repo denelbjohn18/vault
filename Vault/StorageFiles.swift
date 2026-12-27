@@ -120,7 +120,7 @@ struct StorageFiles {
     func stage(vault: UUID, id: Int, input: ResourceInput,
                check: () throws -> Void) throws -> StreamResource {
         try prepare(directory(vault))
-        return try StreamResource(vault: vault, id: id, source: input, destination: { revision in
+        return try StreamResource(vault: vault, id: id, source: input, destination: { revision, _ in
             let dest = object(vault, revision)
             guard !FileManager.default.fileExists(atPath: dest.path) else { throw StoreError.corrupt }
             try write(Data(), to: marker(vault, revision))
