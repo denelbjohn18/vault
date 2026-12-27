@@ -91,6 +91,16 @@ struct MediaPickerTests {
         #expect(try chosen.read(offset: 0, count: 1) == Data([2]))
     }
 
+    @Test func filenameValidationPreservesUnicodeAndByteLimits() {
+        let boundary = String(repeating: "é", count: 127) + "a"
+        for name in ["café.jpg", "e\u{301}.png", "📷.heic", boundary] {
+            #expect(MediaMetadata(name: name, typeIdentifier: "public.data").valid)
+        }
+        for name in ["", ".", "..", "x/\u{301}y", "x\\y", "x:y", "x\0y", "x\ny", "x\u{7f}y", boundary + "a"] {
+            #expect(!MediaMetadata(name: name, typeIdentifier: "public.data").valid)
+        }
+    }
+
     @Test func stagingRejectsFoldersLinksAndInvalidNames() async throws {
         let folder = try TransferFolder()
         let input = folder.url.appending(path: "input.png")

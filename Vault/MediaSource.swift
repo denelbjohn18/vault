@@ -10,9 +10,12 @@ struct MediaMetadata: Codable, Equatable, Sendable {
     var isVideo: Bool { UTType(typeIdentifier)?.conforms(to: .movie) == true }
 
     // Names from Files and decoded backups can become export filenames.
+    private static let forbiddenFilenameCharacters = CharacterSet.controlCharacters
+        .union(CharacterSet(charactersIn: "/\\:"))
+
     var valid: Bool {
         !name.isEmpty && name != "." && name != ".." && name.utf8.count <= 255 &&
-        name.rangeOfCharacter(from: .controlCharacters.union(CharacterSet(charactersIn: "/\\:"))) == nil &&
+        name.rangeOfCharacter(from: Self.forbiddenFilenameCharacters) == nil &&
         !typeIdentifier.isEmpty && typeIdentifier.utf8.count <= 255 &&
         typeIdentifier.utf8.allSatisfy { $0.isASCIIIdentifierByte }
     }
