@@ -134,6 +134,34 @@ final class SampleLibrary {
         thumbnails.setObject(image, forKey: revision as NSUUID, cost: image.bytesPerRow * image.height)
     }
 
+    @ObservationIgnored private(set) var thumbnailWork: Task<Void, Never>?
+
+    func savedThumbnail(_ id: Int, revision: UUID) async -> Data? {
+        guard thumbnailRevision(id) == revision else { return nil }
+        return await store.savedThumbnail(handle: handle, id: id, revision: revision)
+    }
+
+    func saveThumbnail(_ bytes: Data, id: Int, revision: UUID) async {
+        guard thumbnailRevision(id) == revision else { return }
+        await store.saveThumbnail(bytes, handle: handle, id: id, revision: revision)
+    }
+
+    private func prepareThumbnails(_ photos: [(Int, UUID)]) {
+        guard !photos.isEmpty else { return }
+        let previous = thumbnailWork
+        thumbnailWork = Task(priority: .utility) { [weak self] in
+            await previous?.value
+            for (id, revision) in photos {
+                guard let self, isUnlocked, !Task.isCancelled else { return }
+                guard let length = lengths[id], length > 0, length <= 24 << 20,
+                      thumbnailRevision(id) == revision else { continue }
+                guard await store.canSaveThumbnails(handle: handle) else { return }
+                _ = try? await PreviewDecoder.shared.preview(library: self, id: id, length: length,
+                                                            viewing: false, pdf: false, preparing: true)
+            }
+        }
+    }
+
     func clearThumbnails() {
         thumbnails?.removeAllObjects()
     }
@@ -153,6 +181,8 @@ final class SampleLibrary {
     }
 
     func clear() {
+        thumbnailWork?.cancel()
+        thumbnailWork = nil
         clearThumbnails()
         lengths = [:]
         unavailable = []
@@ -316,6 +346,20 @@ final class SampleLibrary {
         guard store.isCurrent(handle) else { throw StoreError.locked }
         lengths = saved
         catalog = next
+        if !staged.isEmpty || !adding.isEmpty {
+            var imageTypes: [String: Bool] = [:]
+            var photos: [(Int, UUID)] = []
+            for id in next.samples.suffix(adding.count + staged.count) {
+                if let source = staged[id] {
+                    if imageTypes[source.typeIdentifier] == nil {
+                        imageTypes[source.typeIdentifier] = source.metadata.isImage
+                    }
+                    guard imageTypes[source.typeIdentifier] == true else { continue }
+                } else if adding[id] == nil { continue }
+                if let revision = thumbnailRevision(id) { photos.append((id, revision)) }
+            }
+            prepareThumbnails(photos)
+        }
     }
 }
 

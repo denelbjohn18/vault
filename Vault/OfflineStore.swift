@@ -161,10 +161,12 @@ actor OfflineStore {
     private let files: StorageFiles
     private let salt: InstallationSalt
     private let importSpace: ImportSpace
+    private let previews: ThumbnailFiles
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "OfflineVaults"),
          service: String = "com.vault.offline.v1",
-         importSpace: ImportSpace = .device) {
+         importSpace: ImportSpace = .device, previews: ThumbnailFiles = .device) {
+        self.previews = previews
         self.importSpace = importSpace
         files = StorageFiles(root: root)
         salt = InstallationSalt(service: service)
@@ -447,6 +449,27 @@ actor OfflineStore {
         }
     }
 
+    func canSaveThumbnails(handle: VaultHandle) -> Bool {
+        isCurrent(handle) && previews.canWrite
+    }
+
+    func savedThumbnail(handle: VaultHandle, id: Int, revision: UUID) -> Data? {
+        guard let session = try? current(handle), let object = session.objects[id],
+              object.revision == revision else { return nil }
+        return try? previews.read(session.id, id: id, object: object)
+    }
+
+    func saveThumbnail(_ bytes: Data, handle: VaultHandle, id: Int, revision: UUID) {
+        guard let session = try? current(handle), let object = session.objects[id],
+              object.revision == revision else { return }
+        // Serialize with purge. A late worker must never recreate a deleted revision.
+        try? files.exclusive {
+            guard FileManager.default.fileExists(atPath: files.object(session.id, revision).path) else { return }
+            try check(handle)
+            try previews.write(bytes, vault: session.id, id: id, object: object)
+        }
+    }
+
     func read(handle: VaultHandle, id: Int, range: Range<UInt64>) throws -> Data {
         try perform {
             let session = try current(handle)
@@ -484,6 +507,9 @@ actor OfflineStore {
                 }
             }
             try check(handle)
+            for id in damaged {
+                if let object = session.objects[id] { previews.remove(session.id, object.revision) }
+            }
             return damaged
         }
     }
@@ -503,7 +529,10 @@ actor OfflineStore {
             let next = Snapshot(catalog: try PropertyListEncoder().encode(catalog), objects: objects)
             try check(handle)
             try files.reconcile(slot.id, references: previous.revisions)
-            try files.markForRemoval(slot.id, revisions: previous.revisions.subtracting(next.revisions)) {
+            // Evict before publication so a crash just after the rename cannot strand previews.
+            let discarded = previous.revisions.subtracting(next.revisions)
+            for revision in discarded { previews.remove(slot.id, revision) }
+            try files.markForRemoval(slot.id, revisions: discarded) {
                 try check(handle)
             }
             try commit(slot, next, session.master, handle) { _ in try beforePublish() }

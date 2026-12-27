@@ -424,6 +424,7 @@ actor PreviewDecoder {
     static let shared = PreviewDecoder()
     private var busy = false
     private var queue: [CheckedContinuation<Void, Never>] = []
+    private var preparation: [CheckedContinuation<Void, Never>] = []
 
     // Render a single page in memory. No document URLs, annotations or actions are opened.
     private static func firstPage(_ bytes: Data) -> CGImage? {
@@ -449,8 +450,9 @@ actor PreviewDecoder {
     }
 
     @MainActor
-    func preview(library: SampleLibrary, id: Int, length: UInt64, viewing: Bool, pdf: Bool) async throws -> CGImage? {
-        guard length > 0, length <= (viewing ? 24 : 8) * 1024 * 1024 else { return nil }
+    func preview(library: SampleLibrary, id: Int, length: UInt64, viewing: Bool, pdf: Bool,
+                 preparing: Bool = false) async throws -> CGImage? {
+        guard length > 0, length <= 24 << 20 else { return nil }
         var revision: UUID?
         if !viewing && !pdf {
             guard library.isUnlocked else { throw StoreError.locked }
@@ -459,7 +461,7 @@ actor PreviewDecoder {
             revision = key
         }
         let image = try await decode(library: library, id: id, length: length, viewing: viewing,
-                                     pdf: pdf, revision: revision)
+                                     pdf: pdf, revision: revision, preparing: preparing)
         try Task.checkCancellation()
         guard library.isUnlocked else { throw StoreError.locked }
         if let revision, library.thumbnailRevision(id) != revision { throw StoreError.unavailable }
@@ -467,17 +469,27 @@ actor PreviewDecoder {
     }
 
     private func decode(library: SampleLibrary, id: Int, length: UInt64, viewing: Bool,
-                        pdf: Bool, revision: UUID?) async throws -> CGImage? {
-        if busy { await withCheckedContinuation { queue.append($0) } }
+                        pdf: Bool, revision: UUID?, preparing: Bool) async throws -> CGImage? {
+        if busy {
+            await withCheckedContinuation {
+                if preparing { preparation.append($0) } else { queue.append($0) }
+            }
+        }
         busy = true
         defer {
-            if queue.isEmpty { busy = false }
-            else { queue.removeFirst().resume() }
+            if !queue.isEmpty { queue.removeFirst().resume() }
+            else if !preparation.isEmpty { preparation.removeFirst().resume() }
+            else { busy = false }
         }
 
         try Task.checkCancellation()
         // A previous request may have filled the cache while this one waited for admission.
         if let revision, let hit = try await library.cachedThumbnail(id, revision: revision) { return hit }
+        if let revision, let bytes = await library.savedThumbnail(id, revision: revision),
+           let hit = ThumbnailFiles.decode(bytes) {
+            if !preparing { try await library.cacheThumbnail(hit, id: id, revision: revision) }
+            return hit
+        }
         var bytes = Data(capacity: Int(length))
         var offset: UInt64 = 0
         while offset < length {
@@ -505,7 +517,10 @@ actor PreviewDecoder {
         }
         // Publish before resuming the next waiter. The library checks the handle and revision again.
         if let revision, let image {
-            try await library.cacheThumbnail(image, id: id, revision: revision)
+            if !preparing { try await library.cacheThumbnail(image, id: id, revision: revision) }
+            if let data = ThumbnailFiles.encode(image) {
+                await library.saveThumbnail(data, id: id, revision: revision)
+            }
         }
         return image
     }

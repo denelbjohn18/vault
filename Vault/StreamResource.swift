@@ -53,6 +53,20 @@ struct StreamResource: Codable, Equatable, Sendable {
         return data
     }
 
+    // The original's key stays inside the sealed catalog. VaultCrypto derives a fresh
+    // thumbnail key for every write, including regeneration of the same revision.
+    private func thumbnailContext(_ vault: UUID, _ id: Int) -> Data {
+        Data("Vault.thumbnail.1/\(vault.uuidString)/\(id)/\(revision.uuidString)".utf8)
+    }
+
+    func sealThumbnail(_ data: Data, vault: UUID, id: Int) throws -> Data {
+        try VaultCrypto.seal(data, using: SymmetricKey(data: key), context: thumbnailContext(vault, id))
+    }
+
+    func openThumbnail(_ data: Data, vault: UUID, id: Int) throws -> Data {
+        try VaultCrypto.open(data, using: SymmetricKey(data: key), context: thumbnailContext(vault, id))
+    }
+
     // Only initialization can seal bytes. A decoded or previously staged key is read-only.
     init(vault: UUID, id: Int, source: ResourceInput, destination: (UUID, UInt64) throws -> URL,
          check: () throws -> Void) throws {
