@@ -3,47 +3,63 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var library: SampleLibrary
     @Bindable var session: VaultSession
-    let back: () -> Void
     private enum Page: String, Identifiable {
         case privacy, guide, notice, storage
         var id: String { rawValue }
     }
     @State private var page: Page?
-    @State private var message: String?
     @State private var checking = false
     @State private var checkResult = ""
 
     var body: some View {
         VStack(spacing: 0) {
             VaultToolbar {
-                RoundButton(name: "Back", icon: "caret-left", action: back)
+                Image("face-curious").resizable().scaledToFit().frame(width: 40, height: 40)
+                    .accessibilityHidden(true)
                 Spacer()
                 RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
             }
+            .zIndex(1)
             VaultPage(bottom: 126) {
-                PageTitle(text: "vault settings.", face: "curious")
-                subtitle("Manage access, backups and local storage.")
-                panel {
-                    row("shield-check", "Privacy & locking") { page = .privacy }
-                    row("archive", "Backup & restore") { session.showBackup() }
-                    row("hard-drives", "Vault storage") {
+                PageTitle(text: "vault settings.")
+                sectionTitle("Access")
+                group {
+                    row("shield-check", "Privacy & locking", "Locks after \(session.idleLimit.label) of inactivity") {
+                        page = .privacy
+                    }
+                    Divider().padding(.leading, 54)
+                    row("dots-nine", "Change pattern", "You’ll need your 9 recovery words") {
+                        session.showRecovery()
+                    }
+                }
+                sectionTitle("Files & backups")
+                group {
+                    row("archive", "Backup & restore", "Save, test or restore a backup") {
+                        session.showBackup()
+                    }
+                    Divider().padding(.leading, 54)
+                    row("hard-drives", "Vault storage", storageSummary) {
                         checkResult = ""
                         page = .storage
                     }
-                    row("key", "Recovery words") {
-                        message = "Recovery words are shown during setup only. Choose Recover on the lock screen to use them."
-                    }
-                    row("dots-nine", "Change pattern") { session.showRecovery() }
-                    row("info", "Offline guide") { page = .guide }
-                    row("shield-check", "Privacy and deletion") { page = .notice }
                 }
-                Spacer(minLength: 22)
-                Button("Lock vault", action: session.lock).buttonStyle(VaultActionStyle())
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        guideLink
+                        Circle().frame(width: 3, height: 3).accessibilityHidden(true)
+                        privacyLink
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: 0) {
+                        guideLink
+                        privacyLink
+                    }
+                }
+                .buttonStyle(VaultTextActionStyle())
+                .foregroundStyle(Color.secondaryInk)
+                .padding(.top, 18)
             }
         }
-        .alert("Vault", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
-            Button("OK") { message = nil }
-        } message: { Text(message ?? "") }
         .fullScreenCover(item: $page) { selection in
             if selection == .notice {
                 PrivacyNotice()
@@ -54,12 +70,11 @@ struct SettingsView: View {
                         Spacer()
                         RoundButton(name: "Lock now", icon: "lock-simple", action: session.lock)
                     }
+                    .zIndex(1)
                     VaultPage {
                         if selection == .storage { storage }
                         else if selection == .privacy { privacy }
                         else { guide }
-                        Spacer(minLength: 20)
-                        Button("Done") { page = nil }.buttonStyle(VaultActionStyle())
                     }
                 }
                 .disabled(library.saving && selection != .storage)
@@ -68,10 +83,29 @@ struct SettingsView: View {
         }
     }
 
+    private var guideLink: some View {
+        Button("Offline guide") { page = .guide }
+    }
+
+    private var privacyLink: some View {
+        Button("Privacy and deletion") { page = .notice }
+    }
+
+    private var originalsSize: String {
+        let total = library.lengths.values.reduce(0, +)
+        return ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file)
+    }
+
+    private var storageSummary: String {
+        let count = library.catalog.samples.count
+        guard count > 0 else { return "No items in this vault" }
+        let items = count == 1 ? "1 item" : "\(count.formatted()) items"
+        return "\(items) · \(originalsSize)" + (library.trash.isEmpty ? "" : " including Trash")
+    }
+
     @ViewBuilder private var storage: some View {
         let count = library.catalog.samples.count
         let capacity = "\(count.formatted()) of \(LibraryCatalog.itemLimit.formatted())"
-        let total = library.lengths.values.reduce(0, +)
         let reclaimable = library.size(of: library.trash)
         PageTitle(text: "vault storage.").padding(.vertical, 20)
         panel {
@@ -81,7 +115,7 @@ struct SettingsView: View {
                 .accessibilityLabel("Items including Trash")
                 .accessibilityValue(capacity)
                 .accessibilityIdentifier("storage.capacity")
-            LabeledContent("Originals", value: ByteCountFormatter.string(fromByteCount: Int64(total), countStyle: .file))
+            LabeledContent("Originals", value: originalsSize)
                 .modifier(SettingsRow())
             LabeledContent("In Trash", value: ByteCountFormatter.string(fromByteCount: Int64(reclaimable), countStyle: .file))
                 .modifier(SettingsRow())
@@ -114,12 +148,22 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var privacy: some View {
-        PageTitle(text: "privacy.").padding(.vertical, 20)
+        PageTitle(text: "privacy.")
+        sectionTitle("This vault")
+        panel {
+            Toggle("Hide filenames", isOn: preference(\.hideFilenames)).modifier(SettingsRow())
+            Toggle("Hide folder covers", isOn: Binding(
+                get: { library.catalog.hideCovers == true },
+                set: { hidden in Task { await library.change { $0.hideCovers = hidden } } }
+            )).modifier(SettingsRow())
+        }
+        .tint(Color.switchOn)
+        sectionTitle("All vaults on this device")
         panel {
             LabeledContent("Lock when idle") {
                 Picker("Lock when idle", selection: $session.idleLimit) {
                     ForEach(VaultSession.IdleLimit.allCases, id: \.self) { limit in
-                        Text(limit == .one ? "1 minute" : "\(limit.rawValue) minutes").tag(limit)
+                        Text(limit.label).tag(limit)
                     }
                 }
                 .labelsHidden()
@@ -129,15 +173,10 @@ struct SettingsView: View {
                 .accessibilityIdentifier("privacy.idle")
             }
             .modifier(SettingsRow())
-            Toggle("Hide filenames", isOn: preference(\.hideFilenames)).modifier(SettingsRow())
-            Toggle("Hide folder covers", isOn: Binding(
-                get: { library.catalog.hideCovers == true },
-                set: { hidden in Task { await library.change { $0.hideCovers = hidden } } }
-            )).modifier(SettingsRow())
             Toggle("Hide pattern trail", isOn: $session.hideTrail).modifier(SettingsRow())
         }
         .tint(Color.switchOn)
-        subtitle("The idle timer and pattern trail apply to all vaults on this device. Only video recording pauses the timer. Switching apps locks open vaults immediately and can interrupt a transfer. During setup, you can leave the recovery words screen for up to 1 minute. Vault locks when it detects screen recording or mirroring. Screenshots are still possible.")
+        subtitle("Only video recording pauses the timer. Switching apps locks open vaults immediately and can interrupt a transfer. Vault locks when it detects screen recording or mirroring. Screenshots are still possible.")
             .padding(.top, 12)
         Illustration(name: "privacy", height: 116)
     }
@@ -145,7 +184,7 @@ struct SettingsView: View {
     @ViewBuilder private var guide: some View {
         PageTitle(text: "offline guide.").padding(.vertical, 20)
         guideSection("Opening a vault", "Each pattern opens its own vault. To create a separate one, choose Create a vault on the lock screen. An unknown pattern never erases your files.")
-        guideSection("If you forget your pattern", "Tap Recover on the lock screen. Enter all nine words in order and set a new pattern. Keep the words away from the backup. They cannot bring back deleted files on their own.")
+        guideSection("If you forget your pattern", "Vault only shows your recovery words during setup. Tap Recover on the lock screen, enter all nine words in order and set a new pattern. Keep the words away from the backup. They cannot bring back deleted files on their own.")
         guideSection("Recover deleted items", "Open Trash in Files, select items and choose Restore. Trash stays encrypted and uses space until you delete items permanently. New backups skip Trash. Previously saved copies are unchanged.")
         guideSection("Save a second copy", "In Backup & restore, enter your words and choose Save encrypted file. Use a separate drive. A Files provider may sync its folder. Choose Test a backup to check the saved file without changing this vault.")
         guideSection("Move to a new device", "Choose Restore a backup, select the file in Files and enter the words. Set a new pattern. Open your folders and originals before removing anything from the old device.")
@@ -181,19 +220,42 @@ struct SettingsView: View {
         VStack(spacing: 2, content: rows).clipShape(RoundedRectangle(cornerRadius: 22))
     }
 
-    private func row(_ icon: String, _ label: String, _ value: String? = nil, action: @escaping () -> Void) -> some View {
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.dm(15, .semibold)).foregroundStyle(Color.secondaryInk)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 4).padding(.top, 24).padding(.bottom, 9)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func group<Rows: View>(@ViewBuilder rows: () -> Rows) -> some View {
+        VStack(spacing: 0, content: rows)
+            .background(.white, in: RoundedRectangle(cornerRadius: 22))
+    }
+
+    private func row(_ icon: String, _ label: String, _ detail: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image("icon-" + icon).resizable().frame(width: 22, height: 22).accessibilityHidden(true)
-                Text(label).fixedSize(horizontal: false, vertical: true)
-                Spacer()
-                if let value { Text(value).font(.dm(13)).foregroundStyle(Color.secondaryInk) }
+            HStack(spacing: 14) {
+                Image("icon-" + icon).resizable().frame(width: 24, height: 24).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(label).font(.dm(16, .semibold))
+                    Text(detail).font(.dm(13)).foregroundStyle(Color.secondaryInk)
+                }
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image("icon-caret-right").resizable().frame(width: 15, height: 15)
                     .foregroundStyle(Color.secondaryInk).accessibilityHidden(true)
             }
-            .modifier(SettingsRow())
+            .padding(.horizontal, 16).padding(.vertical, 16)
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(label)
+        .accessibilityValue(detail)
     }
+}
+
+private extension VaultSession.IdleLimit {
+    var label: String { self == .one ? "1 minute" : "\(rawValue) minutes" }
 }
 
 private struct SettingsRow: ViewModifier {

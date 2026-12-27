@@ -31,7 +31,7 @@ struct LibraryRoot: View {
                     .allowsHitTesting(tab != .settings)
                     .accessibilityHidden(tab == .settings)
                 if tab == .settings {
-                    SettingsView(library: library, session: session, back: { tab = .files })
+                    SettingsView(library: library, session: session)
                 }
                 dock.padding(.bottom, 4)
             }

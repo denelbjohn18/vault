@@ -67,55 +67,81 @@ struct WelcomeView: View {
 
 struct WordsView: View {
     let session: VaultSession
-    @State private var copied: UUID?
 
     var body: some View {
         VaultPage(canvas: .setupCanvas) {
             RoundButton(name: "Back", icon: "caret-left", action: session.retryDrawing)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            SetupPrompt(first: "Save your", emphasis: "recovery words.").padding(.top, 20)
-            Illustration(name: "recovery-words", height: 85).padding(.top, 8)
-            Text("Use these words if you forget your pattern.")
-                .foregroundStyle(Color.secondaryInk).padding(.bottom, 14)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(session.words).font(.dm(16))
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("setup.words")
-                Button {
-                    copied = session.copyWords() ? UUID() : nil
-                } label: {
-                    Label(copied == nil ? "Copy words" : "Copied",
-                          systemImage: copied == nil ? "doc.on.doc" : "checkmark")
-                        .font(.dm(14, .medium)).frame(minHeight: 44)
+            Spacer(minLength: 16)
+            SetupPrompt(first: "Save your", emphasis: "recovery words.")
+            Illustration(name: "recovery-words", height: 114).padding(.vertical, 12)
+            Text("If you forget your pattern, you’ll need all nine words in this order.")
+                .foregroundStyle(Color.secondaryInk)
+                .frame(maxWidth: 266)
+                .padding(.bottom, 22)
+            RecoveryWordGrid(phrase: session.words)
+            Button("Generate new words", action: session.regenerate)
+                .buttonStyle(VaultTextActionStyle())
+                .foregroundStyle(Color.secondaryInk)
+                .padding(.top, 4)
+            Spacer(minLength: 28)
+            Button {
+                if session.hasCopiedWords {
+                    session.checkWords()
+                } else {
+                    session.copyWords()
                 }
-                .accessibilityIdentifier("setup.copy")
-                .accessibilityHint("Copies the nine words on this device for up to one minute.")
-                .task(id: copied) {
-                    guard copied != nil else { return }
-                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                    copied = nil
+            } label: {
+                if session.hasCopiedWords {
+                    Text("Continue")
+                } else {
+                    Label("Copy words", systemImage: "doc.on.doc")
                 }
-                Text("Copied words stay on this device’s clipboard for up to 1 minute. Paste only into an app you trust.")
-                    .font(.dm(13)).foregroundStyle(Color.secondaryInk)
-                    .multilineTextAlignment(.leading)
             }
-            .padding(15)
-            .background(.white, in: RoundedRectangle(cornerRadius: 16))
-            Button("Generate new words") {
-                copied = nil
-                session.regenerate()
-            }
-            .buttonStyle(VaultTextActionStyle())
-            Text("You can switch apps from this screen. Return within 1 minute to continue setup. Save all nine words in order. You won’t see them again after setup.")
-                .font(.dm(14)).foregroundStyle(Color.secondaryInk).padding(12)
-            Spacer(minLength: 20)
-            Text("If you lose both the pattern and the words, you’ll lose access. These words cannot restore deleted files.")
-                .font(.dm(13)).foregroundStyle(Color.secondaryInk).padding(.bottom, 12)
-            Button("I’ve saved my words", action: session.checkWords)
-                .buttonStyle(VaultActionStyle()).accessibilityIdentifier("setup.saved")
+            .buttonStyle(VaultActionStyle())
+            .accessibilityIdentifier("setup.copy")
+            .accessibilityHint(session.hasCopiedWords
+                ? "Opens recovery word verification."
+                : "Copies the nine words to this device’s clipboard.")
         }
         .multilineTextAlignment(.center)
+    }
+}
+
+private struct RecoveryWordGrid: View {
+    let phrase: String
+
+    var body: some View {
+        let words = phrase.split(separator: " ")
+        ViewThatFits(in: .horizontal) {
+            grid(words, columns: 3)
+            grid(words, columns: 2)
+            grid(words, columns: 1)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 22)
+        .background(.white, in: RoundedRectangle(cornerRadius: 20))
+        .accessibilityRepresentation {
+            Text(phrase).accessibilityIdentifier("setup.words")
+        }
+    }
+
+    private func grid(_ words: [Substring], columns: Int) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 18) {
+            ForEach(Array(stride(from: 0, to: words.count, by: columns)), id: \.self) { start in
+                GridRow {
+                    ForEach(start..<min(start + columns, words.count), id: \.self) { index in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("\(index + 1)")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(Color.secondaryInk)
+                            Text(words[index]).font(.dm(16, .medium))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

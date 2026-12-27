@@ -21,6 +21,7 @@ final class VaultSession {
     private(set) var hasExistingVault = false
     private var recovery: String?
     private var copiedChange: Int?
+    var hasCopiedWords: Bool { copiedChange != nil }
     private let pasteboard: UIPasteboard
     private(set) var pendingPattern: [Int] = []
     private(set) var words = ""
@@ -231,7 +232,7 @@ final class VaultSession {
                                       .expirationDate: Date().addingTimeInterval(TimeInterval(Self.wordsLifetime))])
         let after = pasteboard.changeCount
         guard after != before else {
-            notice = "Couldn’t copy your recovery words. Write them down in order."
+            notice = "Couldn’t copy your recovery words. Tap Copy words to try again."
             return false
         }
         copiedChange = after

@@ -327,7 +327,9 @@ struct VaultSessionTests {
             session.propose(first)
             session.confirm(first)
             #expect(!board.hasStrings)
+            #expect(!session.hasCopiedWords)
             #expect(session.copyWords())
+            #expect(session.hasCopiedWords)
             let matches = board.string == session.words && RecoveryWords.validLength(session.words)
             #expect(matches)
             if action == "replace" {
@@ -340,6 +342,7 @@ struct VaultSessionTests {
                 let current = UIPasteboard(name: board.name, create: false)
                 #expect(current?.hasStrings != true)
             }
+            #expect(!session.hasCopiedWords)
         }
     }
 
