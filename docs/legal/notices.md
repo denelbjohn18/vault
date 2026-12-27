@@ -1,6 +1,6 @@
 # Credits and licenses
 
-Vault’s original software code is licensed under the [Apache License 2.0](../../LICENSE), including the Swift app, tests and build scripts. The license covers code only. It grants no rights to use the [Vault name, logo, app icon or mascots](../../BRANDING.md) as your branding. Other artwork, screenshots, samples and documentation remain with their respective rights holders unless separately licensed.
+Vault’s original software code is licensed under the [Apache License 2.0](../../LICENSE), including the Swift app and build scripts. The license covers code only. It grants no rights to use the [Vault name, logo, app icon or mascots](../../BRANDING.md) as your branding. Other artwork, screenshots, samples and documentation remain with their respective rights holders unless separately licensed.
 
 The project attribution is **Copyright 2026 Denel B John and contributors** as recorded in [NOTICE](../../NOTICE). The bracketed copyright line in the Apache license's appendix is its standard example, not the project's attribution.
 
@@ -8,7 +8,7 @@ The project attribution is **Copyright 2026 Denel B John and contributors** as r
 
 | Location or material | Terms |
 | --- | --- |
-| Original Swift code in `Vault/`, `VaultTests/` and `VaultUITests/` | Apache 2.0 |
+| Original Swift code in `Vault/` | Apache 2.0 |
 | Original scripts in `scripts/`, build configuration in `Vault.xcodeproj/`, `Info.plist`, and workflow code in `.github/` | Apache 2.0 |
 | Vault logos, app icons, character artwork and previews in [app assets](../../Vault/Assets.xcassets) and [screenshots](../screenshots) | Original branding and artwork are reserved under [BRANDING.md](../../BRANDING.md). Third-party assets keep their licenses. |
 | Fonts, icons, wordlists or other separately licensed third-party files, wherever copied | Their accompanying licenses, listed below |

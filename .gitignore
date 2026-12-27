@@ -21,3 +21,4 @@ VaultData/
 *.vaultbackup
 *.xcappdata/
 /docs/local-archive/
+/LocalTests/

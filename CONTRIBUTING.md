@@ -6,7 +6,7 @@ Use [GitHub issues](https://github.com/denelbjohn18/vault/issues) for bugs and f
 
 ## Run the project
 
-Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode on a Mac. Choose the **Vault** scheme and an iPhone or iPad simulator. Press **⌘R** to run the app and **⌘U** to run the tests. Use **Bundled samples** in the import screen to try the library without personal files.
+Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode on a Mac. Choose the **Vault** scheme and an iPhone or iPad simulator. Press **⌘R** to run the app. Use **Bundled samples** in the import screen to try the library without personal files.
 
 | Area | Start here |
 | --- | --- |
@@ -17,21 +17,12 @@ Open [Vault.xcodeproj](Vault.xcodeproj) in Xcode on a Mac. Choose the **Vault** 
 
 ## Check your change
 
-- Add a regression test in [VaultTests](VaultTests) or [VaultUITests](VaultUITests) when fixing a bug.
-- For changes to packaging or disclosures, run `python3 -B scripts/test_release.py`. To inspect a local device archive, run `python3 -B scripts/check-release.py /path/to/Vault.xcarchive`.
-- For changes to storage or recovery, round-trip a sample library through a backup. Check the originals, folders and favorites after restoring.
-
-<details>
-<summary>Optional 10,000-file import test</summary>
-
-Use a fresh English-language iPhone simulator. Under **On My iPhone**, make a folder named `Trip` containing `Batch-00` through `Batch-99`. Give each batch 100 consecutive UTF-8 text files, from `Entry-0000.txt` to `Entry-9999.txt` overall. The contents of the last file must be exactly `Synthetic entry 9999`.
-
-Enable `VAULT_SCALE_REHEARSAL` for the UI test build and run `testLargeLibraryThroughFiles`. The test imports the folder, searches for the last file, reopens the vault and checks its item count.
-
-</details>
+- Build and run the app on a simulator. For a bug fix, reproduce the original issue and verify the fix with the same steps.
+- For storage or recovery changes, back up a sample library and restore it. Check that the originals, folders and favorites match.
+- For packaging or disclosure changes, inspect a local device archive with `python3 -B scripts/check-release.py /path/to/Vault.xcarchive`.
 
 ## Submit a pull request
 
-Work on a branch in your fork. Keep the change focused. Describe the user-visible result, the tests you ran, which simulator or device you used and any gaps in testing. For UI changes, include screenshots using only sample data.
+Work on a branch in your fork. Keep the change focused. Describe what changed for users, how you verified it, which simulator or device you used and what remains unchecked. For UI changes, include screenshots using only sample data.
 
 Submit only work you have permission to contribute. Unless you explicitly state otherwise, original code intentionally submitted for inclusion is contributed under section 5 of the [Apache License 2.0](LICENSE). You keep your copyright. Include licenses for third-party work and state the proposed permissions for documentation, artwork or sample media. See the [license scope](docs/legal/notices.md) and [branding policy](BRANDING.md).

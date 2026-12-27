@@ -4,7 +4,7 @@ import SwiftUI
 struct VaultApp: App {
     init() { TransferFolder.cleanAfterRelaunch() }
 
-    @State private var session = VaultSession.live()
+    @State private var session = VaultSession()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {

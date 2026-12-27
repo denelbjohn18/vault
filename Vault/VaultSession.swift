@@ -64,20 +64,6 @@ final class VaultSession {
         hideTrail = defaults.bool(forKey: "access.hideTrail")
     }
 
-    static func live() -> VaultSession {
-        #if DEBUG && targetEnvironment(simulator)
-        // Each UI test gets its own store, even when a developer has a vault on this simulator.
-        if let value = ProcessInfo.processInfo.environment["VAULT_UI_TEST_ID"],
-           let id = UUID(uuidString: value) {
-            let name = "VaultUITests." + id.uuidString
-            return VaultSession(store: OfflineStore(root: URL.temporaryDirectory.appending(path: name),
-                                                     service: name),
-                                defaults: UserDefaults(suiteName: name) ?? .standard)
-        }
-        #endif
-        return VaultSession()
-    }
-
     func start() {
         guard case .startup = route else { return }
         run {
