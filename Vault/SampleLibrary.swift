@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 
@@ -86,6 +87,7 @@ struct LibraryCatalog: Codable, Equatable {
 final class SampleLibrary {
     private let store: OfflineStore
     private let handle: VaultHandle
+    private var thumbnails: NSCache<NSUUID, CGImage>? { store.thumbnails(for: handle)?.images }
     private(set) var catalog: LibraryCatalog
     private(set) var lengths: [Int: UInt64]
     private(set) var unavailable: Set<Int> = []
@@ -115,6 +117,27 @@ final class SampleLibrary {
 
     var isUnlocked: Bool { store.isCurrent(handle) }
 
+    func thumbnailRevision(_ id: Int) -> UUID? {
+        guard lengths[id] != nil, !unavailable.contains(id) else { return nil }
+        return store.revision(handle: handle, id: id)
+    }
+
+    func cachedThumbnail(_ id: Int, revision: UUID) throws -> CGImage? {
+        try Task.checkCancellation()
+        guard thumbnailRevision(id) == revision, let thumbnails else { throw StoreError.unavailable }
+        return thumbnails.object(forKey: revision as NSUUID)
+    }
+
+    func cacheThumbnail(_ image: CGImage, id: Int, revision: UUID) throws {
+        try Task.checkCancellation()
+        guard thumbnailRevision(id) == revision, let thumbnails else { throw StoreError.unavailable }
+        thumbnails.setObject(image, forKey: revision as NSUUID, cost: image.bytesPerRow * image.height)
+    }
+
+    func clearThumbnails() {
+        thumbnails?.removeAllObjects()
+    }
+
     func makeBackup(words: String) async throws -> BackupFile {
         guard !saving, isUnlocked else { throw StoreError.locked }
         let file = try await store.encryptedBackup(handle: handle, id: UUID(), words: words)
@@ -130,6 +153,7 @@ final class SampleLibrary {
     }
 
     func clear() {
+        clearThumbnails()
         lengths = [:]
         unavailable = []
         catalog = LibraryCatalog()
@@ -218,6 +242,9 @@ final class SampleLibrary {
         defer { saving = false }
         let damaged = try await store.checkOriginals(handle: handle)
         guard isUnlocked, !Task.isCancelled else { throw StoreError.locked }
+        for id in damaged {
+            if let revision = thumbnailRevision(id) { thumbnails?.removeObject(forKey: revision as NSUUID) }
+        }
         unavailable = damaged
     }
 
@@ -256,8 +283,10 @@ final class SampleLibrary {
         guard !saving, isUnlocked else { throw StoreError.locked }
         saving = true
         defer { saving = false }
+        let revisions = items.compactMap(thumbnailRevision)
         let saved = try await store.purge(handle: handle, items: items)
         guard isUnlocked else { throw StoreError.locked }
+        for revision in revisions { thumbnails?.removeObject(forKey: revision as NSUUID) }
         catalog = try PropertyListDecoder().decode(LibraryCatalog.self, from: saved.catalog)
         lengths = saved.lengths
         unavailable.formIntersection(lengths.keys)
@@ -288,6 +317,19 @@ final class SampleLibrary {
         lengths = saved
         catalog = next
     }
+}
+
+// Only the unlocked store owns this instance. Views never retain it between requests.
+@MainActor
+final class ThumbnailCache {
+    nonisolated init() {}
+
+    fileprivate private(set) lazy var images: NSCache<NSUUID, CGImage> = {
+        let cache = NSCache<NSUUID, CGImage>()
+        cache.totalCostLimit = 24 * 1024 * 1024
+        cache.countLimit = 100
+        return cache
+    }()
 }
 
 extension FolderImport {

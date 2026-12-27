@@ -152,6 +152,8 @@ actor OfflineStore {
 
     private struct State {
         let handle = VaultHandle()
+        // Replacing the handle on lock or a new unlock drops the cache, even if an old view survives.
+        let thumbnails = ThumbnailCache()
         var session: Session?
     }
 
@@ -172,6 +174,15 @@ actor OfflineStore {
 
     nonisolated func isCurrent(_ handle: VaultHandle) -> Bool {
         state.withLock { $0.handle == handle && $0.session != nil }
+    }
+
+    // A numeric item ID can be reused after a purge, even within one unlock.
+    nonisolated func revision(handle: VaultHandle, id: Int) -> UUID? {
+        state.withLock { $0.handle == handle ? $0.session?.objects[id]?.revision : nil }
+    }
+
+    nonisolated func thumbnails(for handle: VaultHandle) -> ThumbnailCache? {
+        state.withLock { $0.handle == handle && $0.session != nil ? $0.thumbnails : nil }
     }
 
     private nonisolated func begin() throws -> VaultHandle {

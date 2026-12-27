@@ -21,6 +21,12 @@ struct VaultApp: App {
                     session.activity()
                 }
                 .task { session.start() }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                    switch session.route {
+                    case .library(let library, _), .backup(let library): library.clearThumbnails()
+                    default: break
+                    }
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
                     session.lock()
                 }

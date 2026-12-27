@@ -46,6 +46,7 @@ struct MediaPreview: View {
     var zoomChanged: ((Bool) -> Void)?
     @Environment(\.verticalSizeClass) private var verticalSize
     @State private var image: CGImage?
+    @State private var imageRevision: UUID?
     @State private var textPreview: String?
     @State private var unavailable = false
     @State private var motionFailed = false
@@ -57,7 +58,14 @@ struct MediaPreview: View {
 
     private var media: MediaMetadata? { library.media[id] }
 
+    private struct Request: Equatable {
+        let viewing: Bool
+        let revision: UUID?
+    }
+
     var body: some View {
+        let revision = library.thumbnailRevision(id)
+        let currentImage = imageRevision == revision ? image : nil
         Group {
             if toggleControls != nil { Color.appCanvas }
             else { Color.white.aspectRatio(1, contentMode: mode) }
@@ -90,10 +98,10 @@ struct MediaPreview: View {
                             }
                         }.padding(16).foregroundStyle(Color.ink).background(.white)
                         .padding(.vertical, 8)
-                    } else if let image = image ?? preparedImage, let toggleControls, viewing, media?.isPDF != true {
+                    } else if let image = currentImage ?? preparedImage, let toggleControls, viewing, media?.isPDF != true {
                         ZoomPhoto(image: image, label: library.displayName(id), toggleControls: toggleControls,
                                   dismissPhoto: dismissPhoto, zoomChanged: zoomChanged)
-                    } else if let image = image ?? preparedImage {
+                    } else if let image = currentImage ?? preparedImage {
                         Image(decorative: image, scale: 1).resizable()
                             .aspectRatio(contentMode: toggleControls != nil ? .fit : .fill)
                             .accessibilityElement().accessibilityLabel(library.displayName(id))
@@ -161,9 +169,9 @@ struct MediaPreview: View {
                 }
             }
             .clipped()
-            .task(id: viewing) {
+            .task(id: Request(viewing: viewing, revision: revision)) {
                 // Keep the neighbor's fitted thumbnail until its larger preview is ready.
-                if !viewing || image == nil { clear() }
+                if !viewing || image == nil || imageRevision != revision { clear() }
                 guard let length = library.lengths[id], library.isUnlocked else { return }
                 if viewing, media?.isPlainText == true, length > 0, length <= 64 * 1024 {
                     let data = try? await library.read(id, range: 0..<length)
@@ -176,8 +184,9 @@ struct MediaPreview: View {
                 if !preparesPhotoExternally {
                     let result = try? await PreviewDecoder.shared.preview(library: library, id: id,
                                                                           length: length, viewing: viewing, pdf: pdf)
-                    guard !Task.isCancelled, library.isUnlocked else { return }
+                    guard !Task.isCancelled, library.isUnlocked, revision == library.thumbnailRevision(id) else { return }
                     image = result
+                    imageRevision = revision
                     unavailable = result == nil
                 }
                 guard viewing, let motion = media?.motionID, !library.unavailable.contains(motion),
@@ -247,6 +256,7 @@ struct MediaPreview: View {
     private func clear() {
         stopPlayback()
         image = nil
+        imageRevision = nil
         textPreview = nil
         unavailable = false
         motionFailed = false
@@ -438,8 +448,26 @@ actor PreviewDecoder {
         return context.makeImage()
     }
 
+    @MainActor
     func preview(library: SampleLibrary, id: Int, length: UInt64, viewing: Bool, pdf: Bool) async throws -> CGImage? {
         guard length > 0, length <= (viewing ? 24 : 8) * 1024 * 1024 else { return nil }
+        var revision: UUID?
+        if !viewing && !pdf {
+            guard library.isUnlocked else { throw StoreError.locked }
+            guard let key = library.thumbnailRevision(id), library.lengths[id] == length else { return nil }
+            if let hit = try library.cachedThumbnail(id, revision: key) { return hit }
+            revision = key
+        }
+        let image = try await decode(library: library, id: id, length: length, viewing: viewing,
+                                     pdf: pdf, revision: revision)
+        try Task.checkCancellation()
+        guard library.isUnlocked else { throw StoreError.locked }
+        if let revision, library.thumbnailRevision(id) != revision { throw StoreError.unavailable }
+        return image
+    }
+
+    private func decode(library: SampleLibrary, id: Int, length: UInt64, viewing: Bool,
+                        pdf: Bool, revision: UUID?) async throws -> CGImage? {
         if busy { await withCheckedContinuation { queue.append($0) } }
         busy = true
         defer {
@@ -448,6 +476,8 @@ actor PreviewDecoder {
         }
 
         try Task.checkCancellation()
+        // A previous request may have filled the cache while this one waited for admission.
+        if let revision, let hit = try await library.cachedThumbnail(id, revision: revision) { return hit }
         var bytes = Data(capacity: Int(length))
         var offset: UInt64 = 0
         while offset < length {
@@ -457,7 +487,7 @@ actor PreviewDecoder {
             offset = end
         }
         if pdf { return Self.firstPage(bytes) }
-        return autoreleasepool {
+        let image: CGImage? = autoreleasepool {
             let formats: [UTType] = [.jpeg, .png, .heic, .heif, .gif, .webP, .tiff]
             guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
                   let type = CGImageSourceGetType(source) as String?, formats.contains(where: { $0.identifier == type }),
@@ -473,6 +503,11 @@ actor PreviewDecoder {
                 kCGImageSourceThumbnailMaxPixelSize: viewing ? 2048 : 320
             ] as CFDictionary)
         }
+        // Publish before resuming the next waiter. The library checks the handle and revision again.
+        if let revision, let image {
+            try await library.cacheThumbnail(image, id: id, revision: revision)
+        }
+        return image
     }
 }
 
