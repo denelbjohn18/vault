@@ -56,6 +56,29 @@ struct LivePhotoIntegrationTests {
         }
     }
 
+    @MainActor @Test(.timeLimit(.minutes(1)))
+    func playableAutomaticStopReachesEncryptedReview() async throws {
+        guard #available(iOS 26, *) else { return }
+        let folder = try TransferFolder()
+        defer { withExtendedLifetime(folder) {} }
+        let (events, stream) = AsyncStream<CameraRecording?>.makeStream()
+        defer { stream.finish() }
+        var it = events.makeAsyncIterator()
+        let delegate = try MovieDelegate {} finished: { result in stream.yield(try? result.get()) }
+        try await makePair(jpeg: folder.url.appending(path: "Frame.jpg"), mov: delegate.url)
+        let error = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.maximumFileSizeReached.rawValue,
+                            userInfo: [AVErrorRecordingSuccessfullyFinishedKey: true])
+        delegate.fileOutput(AVCaptureMovieFileOutput(), didFinishRecordingTo: delegate.url, from: [], error: error)
+        let result = await it.next() ?? nil
+        let movie = try #require(result)
+        #expect(movie.endedEarly)
+        let clip = try await movie.stage()
+        let player = try MoviePlayback(capture: clip, authorized: { true })
+        defer { player.stop() }
+        try await player.checkRecording(sound: false)
+        await #expect(throws: CameraError.failed) { try await player.checkRecording(sound: true) }
+    }
+
     // Make one second of moving test bars. The JPEG is the middle frame.
     @available(iOS 26, *)
     func makePair(jpeg: URL, mov: URL, sound: URL? = nil) async throws {

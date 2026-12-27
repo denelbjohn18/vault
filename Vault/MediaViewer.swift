@@ -596,8 +596,12 @@ final class MoviePlayback: NSObject, @preconcurrency AVAssetResourceLoaderDelega
     }
 
     func checkRecording(sound: Bool) async throws {
+        guard authorized(), player.currentItem != nil else { throw StoreError.locked }
+        let (duration, playable) = try await asset.load(.duration, .isPlayable)
         let video = try await asset.loadTracks(withMediaType: .video)
-        guard !video.isEmpty, try await hasAudio() == sound else { throw CameraError.failed }
+        try Task.checkCancellation()
+        guard playable, duration.isNumeric, duration.seconds > 0, !video.isEmpty,
+              try await hasAudio() == sound else { throw CameraError.failed }
     }
 
     func stop() {

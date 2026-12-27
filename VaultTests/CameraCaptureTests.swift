@@ -99,6 +99,27 @@ struct CameraCaptureTests {
         #expect(!FileManager.default.fileExists(atPath: delegate.url.path))
     }
 
+    @Test(.timeLimit(.minutes(1))) func automaticStopRequiresSuccessfulCompletionAndExpectedPath() async throws {
+        for (success, samePath) in [(true, true), (true, false), (false, true)] {
+            let (events, stream) = AsyncStream<Bool>.makeStream()
+            defer { stream.finish() }
+            var it = events.makeAsyncIterator()
+            let delegate = try MovieDelegate {} finished: { result in
+                if case .success(let movie?) = result {
+                    stream.yield(movie.endedEarly)
+                    movie.discard()
+                } else { stream.yield(false) }
+            }
+            try Data([7, 8]).write(to: delegate.url)
+            let url = samePath ? delegate.url : delegate.url.appendingPathExtension("other")
+            let error = NSError(domain: AVFoundationErrorDomain, code: AVError.Code.maximumFileSizeReached.rawValue,
+                                userInfo: [AVErrorRecordingSuccessfullyFinishedKey: success])
+            delegate.fileOutput(AVCaptureMovieFileOutput(), didFinishRecordingTo: url, from: [], error: error)
+            #expect(await it.next() == (success && samePath))
+            #expect(FileManager.default.fileExists(atPath: delegate.url.path) == !samePath)
+        }
+    }
+
     @Test func recordingLimitsLeaveRoomForEncryptedCopy() throws {
         for available: UInt64? in [nil, 0, 70 << 20] {
             #expect(throws: InsufficientImportSpace.self) { try RecordingBudget(available: available) }
@@ -134,7 +155,7 @@ struct CameraCaptureTests {
             if lock {
                 store.lock()
                 await #expect(throws: StoreError.locked) { try await capture.stage(reservation: reservation) }
-                if case .movie(let file, _) = capture {
+                if case .movie(let file, _, _) = capture {
                     #expect(throws: (any Error).self) { try file.seek(toOffset: 0) }
                 }
             } else {

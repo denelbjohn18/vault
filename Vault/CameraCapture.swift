@@ -55,7 +55,12 @@ struct RecordingBudget {
 
 enum CameraRecording: Sendable {
     case photo(UIImage)
-    case movie(FileHandle, UTType)
+    case movie(FileHandle, UTType, endedEarly: Bool)
+
+    var endedEarly: Bool {
+        if case .movie(_, _, let early) = self { return early }
+        return false
+    }
 
     init(photo info: [UIImagePickerController.InfoKey: Any]) throws {
         guard info[.mediaType] as? String == UTType.image.identifier,
@@ -63,7 +68,7 @@ enum CameraRecording: Sendable {
         self = .photo(image)
     }
 
-    init(movie url: URL) throws {
+    init(movie url: URL, endedEarly: Bool = false) throws {
         guard url.isFileURL, let type = UTType(filenameExtension: url.pathExtension),
               type == .quickTimeMovie || type == .mpeg4Movie else { throw CameraError.failed }
         var relationship = FileManager.URLRelationship.other
@@ -78,11 +83,11 @@ enum CameraRecording: Sendable {
         guard descriptor >= 0 else { throw CameraError.failed }
         let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         guard unlink(url.path) == 0, try file.seekToEnd() > 0 else { throw CameraError.failed }
-        self = .movie(file, type)
+        self = .movie(file, type, endedEarly: endedEarly)
     }
 
     func discard() {
-        if case .movie(let file, _) = self { try? file.close() }
+        if case .movie(let file, _, _) = self { try? file.close() }
     }
 
     @concurrent func stage(reservation: ImportReservation? = nil,
@@ -94,7 +99,7 @@ enum CameraRecording: Sendable {
             guard let bytes = image.jpegData(compressionQuality: 1) else { throw CameraError.failed }
             let metadata = MediaMetadata(name: "Photo-\(suffix).jpg", typeIdentifier: UTType.jpeg.identifier)
             return try MediaStaging(reservation: reservation).copy(.legacy(bytes), metadata: metadata)
-        case .movie(let file, let type):
+        case .movie(let file, let type, _):
             var retry = false
             defer { if !retry { discard() } }
             try Task.checkCancellation()
@@ -125,6 +130,7 @@ struct CameraCapture: View {
     @State private var finished = false
     @State private var microphoneDenied = false
     @State private var review: MoviePlayback?
+    @State private var endedEarly = false
     @State private var clip: MediaSource?
     @State private var pendingMovie: CameraRecording?
     @State private var takeID = UUID()
@@ -151,6 +157,10 @@ struct CameraCapture: View {
                         MoviePlayer(player: review.player, playing: nil)
                         Label(mode == .video ? "With sound" : "No sound",
                               systemImage: mode == .video ? "speaker.wave.2" : "speaker.slash")
+                        if endedEarly {
+                            Text("Recording stopped early. Check the end of the video before importing.")
+                                .font(.dm(15, .semibold)).multilineTextAlignment(.center).padding(.horizontal)
+                        }
                         Button("Use video") { complete(.success(clip)) }
                             .buttonStyle(VaultActionStyle())
                         HStack(spacing: 42) {
@@ -241,6 +251,7 @@ struct CameraCapture: View {
                             try await playback.checkRecording(sound: mode == .video)
                             try Task.checkCancellation()
                             guard isUnlocked(), !finished else { throw CancellationError() }
+                            endedEarly = recording.endedEarly
                             clip = source
                             review = playback
                         } catch {

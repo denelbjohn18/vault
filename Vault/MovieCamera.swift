@@ -104,6 +104,7 @@ final class MovieDelegate: NSObject, AVCaptureFileOutputRecordingDelegate, Senda
     func fileOutput(_ output: AVCaptureFileOutput, didStartRecordingTo fileURL: URL,
                     from connections: [AVCaptureConnection]) {
         do {
+            guard fileURL.standardizedFileURL == url.standardizedFileURL else { throw CameraError.failed }
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
             Task { @MainActor in started() }
         } catch {
@@ -114,11 +115,16 @@ final class MovieDelegate: NSObject, AVCaptureFileOutputRecordingDelegate, Senda
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo fileURL: URL,
                     from connections: [AVCaptureConnection], error: Error?) {
         let result = Result<CameraRecording?, Error> {
-            guard error == nil, fileURL.resolvingSymlinksInPath() == url.resolvingSymlinksInPath() else {
-                try? FileManager.default.removeItem(at: url)
-                throw CameraError.failed
+            guard fileURL.standardizedFileURL == url.standardizedFileURL else { throw CameraError.failed }
+            // AVFoundation can finish writing a usable movie at an automatic limit.
+            if let warning = error as NSError? {
+                guard warning.domain == AVFoundationErrorDomain,
+                      warning.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool == true else {
+                    try? FileManager.default.removeItem(at: url)
+                    throw CameraError.failed
+                }
             }
-            return try CameraRecording(movie: url)
+            return try CameraRecording(movie: url, endedEarly: error != nil)
         }
         Task { @MainActor in finished(result) }
     }
@@ -286,8 +292,15 @@ struct MovieCamera: View {
                 let delegate = try MovieDelegate {
                     if phase == .starting { phase = .recording(Date()) }
                 } finished: { result in
-                    guard phase == .stopping else { finish(.failure(CameraError.failed)); return }
-                    finish(result)
+                    switch phase {
+                    case .stopping: finish(result)
+                    case .recording, .starting:
+                        finish(result.map { recording in
+                            guard case .movie(let file, let type, _)? = recording else { return recording }
+                            return .movie(file, type, endedEarly: true)
+                        })
+                    case .closed, .preparing, .ready: break
+                    }
                 }
                 try await recorder.record(angle: angle, sound: sound, delegate: delegate)
             } catch {
